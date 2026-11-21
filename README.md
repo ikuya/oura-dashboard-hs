@@ -104,6 +104,51 @@ sessions logged in the Oura app) fills on the next sync.
 
 During development, `stack exec -- yesod devel` gives auto-reload.
 
+## Serving over the internet (reverse proxy / Cloudflare Tunnel)
+
+To reach the dashboard from outside, put it behind a TLS-terminating reverse proxy
+or a tunnel such as Cloudflare Tunnel. The app keeps listening on plain HTTP; the
+proxy forwards to it. With `cloudflared`, add an ingress rule (before the final
+catch-all rule) and a DNS route:
+
+```yaml
+# /etc/cloudflared/config.yml
+ingress:
+  - hostname: dashboard.example.com
+    service: http://127.0.0.1:3000   # your YESOD_PORT
+```
+
+```bash
+cloudflared tunnel route dns <tunnel-id> dashboard.example.com
+sudo systemctl restart cloudflared
+```
+
+Use `127.0.0.1`, not `localhost`: the app binds IPv4 only (`YESOD_HOST` defaults to
+`*4`), and `localhost` may resolve to `::1`, giving "connection refused".
+
+Then set these two in `.env` and restart the app:
+
+```
+YESOD_IP_FROM_HEADER=true
+YESOD_SECURE_COOKIES=true
+```
+
+- `YESOD_IP_FROM_HEADER` — behind a proxy every request arrives from `127.0.0.1`,
+  so the login throttle would count all visitors together: an attacker's failed
+  attempts could lock you out too. With this on, failures are counted per client,
+  using the last `X-Forwarded-For` hop (the one the proxy appended; earlier hops are
+  client-supplied and can be forged). Enable it only when a proxy that sets this
+  header is in front of the app, and make sure the app is not directly reachable
+  from untrusted hosts (e.g. `YESOD_HOST=127.0.0.1` or a firewall), since a direct
+  client could forge the header and sidestep the throttle.
+- `YESOD_SECURE_COOKIES` — marks the session cookie Secure and sends HSTS. With it
+  on, signing in over plain `http://` (e.g. from the LAN) stops working, so use the
+  `https://` address.
+
+Cloudflare terminates TLS, so it can see the traffic. The dashboard shows health
+data; for an extra layer in front of the app's own sign-in, consider Cloudflare
+Access.
+
 ## Running as a systemd service
 
 `systemd/oura-dashboard.service` runs the web server as a system unit (as user

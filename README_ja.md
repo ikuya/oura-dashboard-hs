@@ -98,6 +98,49 @@ http://localhost:3000 を開きます（ポートは `YESOD_PORT` で変更可�
 
 開発時は `stack exec -- yesod devel` で自動リロードが有効になります。
 
+## インターネットに公開する（リバースプロキシ / Cloudflare Tunnel）
+
+外部から使うには、TLS を終端するリバースプロキシか、Cloudflare Tunnel などのトンネルを
+前段に置きます。アプリは平文 HTTP で待ち受けたままで、プロキシがそこへ転送します。
+`cloudflared` なら、ingress に規則を追加し（最後の catch-all 規則より前に置く）、
+DNS を登録します。
+
+```yaml
+# /etc/cloudflared/config.yml
+ingress:
+  - hostname: dashboard.example.com
+    service: http://127.0.0.1:3000   # YESOD_PORT に合わせる
+```
+
+```bash
+cloudflared tunnel route dns <トンネルID> dashboard.example.com
+sudo systemctl restart cloudflared
+```
+
+転送先は `localhost` ではなく `127.0.0.1` にしてください。アプリは IPv4 でしか待ち受けず
+（`YESOD_HOST` の既定は `*4`）、`localhost` が `::1` に解決されると「connection refused」になります。
+
+そのうえで `.env` に次の 2 行を追加し、アプリを再起動します。
+
+```
+YESOD_IP_FROM_HEADER=true
+YESOD_SECURE_COOKIES=true
+```
+
+- `YESOD_IP_FROM_HEADER` — プロキシの背後では全リクエストが `127.0.0.1` から来るため、
+  ログインの試行回数制限が全員分まとめて数えられ、攻撃者の失敗で自分もロックアウトされ
+  かねません。有効にすると、`X-Forwarded-For` の最後の値（プロキシが付けた値。それより前は
+  クライアントが偽装できる）で接続元ごとに数えます。このヘッダを付けるプロキシが前段に
+  ある場合だけ有効にし、アプリに信頼できないホストから直接届かないようにしてください
+  （`YESOD_HOST=127.0.0.1` やファイアウォールなど）。直接つながるクライアントはヘッダを
+  偽装して制限を回避できます。
+- `YESOD_SECURE_COOKIES` — セッション Cookie に Secure を付け、HSTS を送ります。有効にすると、
+  平文の `http://`（LAN からなど）ではログインできなくなるので、`https://` のアドレスを使います。
+
+Cloudflare は TLS を終端するため、通信内容を見られます。このダッシュボードは健康データを
+表示するので、アプリ自身のサインインの手前にもう一段置きたい場合は Cloudflare Access も
+検討してください。
+
 ## systemd で常駐させる
 
 `systemd/oura-dashboard.service` は Web サーバーをシステムユニットとして
