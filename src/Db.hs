@@ -105,6 +105,12 @@ getDailyMetrics metric (DateRange start end) = do
     return [ mergeRow day score (parseDataJson dj)
            | (Single day, Single score, Single dj) <- rows ]
 
+-- | Group values by key, keeping each key's values in their input order.
+-- Folding the reversed input and prepending is linear, where appending with
+-- @M.fromListWith (flip (++))@ would rewalk each key's list on every insert.
+groupInOrder :: Ord k => [(k, v)] -> Map k [v]
+groupInOrder kvs = M.fromListWith (++) [ (k, [v]) | (k, v) <- reverse kvs ]
+
 getDailyMetricsBulk
     :: (MonadIO m)
     => [DailyMetric] -> DateRange
@@ -119,11 +125,11 @@ getDailyMetricsBulk metrics (DateRange start end)
         rows <- rawSql sql
             (map (toPersistValue . dailyMetricName) metrics
                 ++ [toPersistValue start, toPersistValue end])
-        -- The query is ordered by (metric, day) and @flip (++)@ appends, so
-        -- each metric keeps its rows in day order. Union with the all-metrics
-        -- map (left-biased) gives metrics without rows an empty list.
-        let byMetric = M.fromListWith (flip (++))
-                [ (metric, [mergeRow day score (parseDataJson dj)])
+        -- The query is ordered by (metric, day), so each metric keeps its
+        -- rows in day order. Union with the all-metrics map (left-biased)
+        -- gives metrics without rows an empty list.
+        let byMetric = groupInOrder
+                [ (metric, mergeRow day score (parseDataJson dj))
                 | (Single name, Single day, Single score, Single dj) <- rows
                 , Just metric <- [parseDailyMetric name] ]
         return $ M.union byMetric (M.fromList [ (m, []) | m <- metrics ])
@@ -351,10 +357,10 @@ mainSleepPeriods = do
             <> intercalate "," (map (const "?") hiddenSleepTypes)
             <> ") AND " <> countedSleepCondition <> " ORDER BY bedtime_start")
         (map toPersistValue hiddenSleepTypes)
-    -- Ordered by bedtime_start and appended with @flip (++)@, so each day's
-    -- periods keep the order 'mainSleepPeriod' breaks ties by.
-    let byDay = M.fromListWith (flip (++))
-            [ (day, [A.Object (parseDataJson p)]) | (Single day, Single p) <- rows ]
+    -- Ordered by bedtime_start, so each day's periods keep the order
+    -- 'mainSleepPeriod' breaks ties by.
+    let byDay = groupInOrder
+            [ (day, A.Object (parseDataJson p)) | (Single day, Single p) <- rows ]
     return [ (day, p) | (day, ps) <- M.toList byDay, Just p <- [mainSleepPeriod ps] ]
 
 saveAdvice

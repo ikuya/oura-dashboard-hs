@@ -368,8 +368,9 @@ spec = do
 insertJob :: Text -> JobStatus -> Text -> Maybe AdviceError -> YesodExample App ()
 insertJob jid st advice merr = do
     app <- getTestYesod
+    now <- liftIO getCurrentTime
     let period = A.object ["start" .= ("2024-01-01" :: Text), "end" .= ("2024-01-14" :: Text), "days" .= (14 :: Int)]
-        job = AdviceJob jid st period A.Null advice merr
+        job = AdviceJob jid now st period A.Null advice merr
     liftIO $ atomically $ modifyTVar' (appAdviceJobs app) (M.insert jid job)
 
 insertAdvice :: Text -> Text -> Text -> Text -> YesodExample App ()

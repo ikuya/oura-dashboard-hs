@@ -27,6 +27,8 @@ module Advice
     , hasHealthData
     , generateAdvice
     , newAdviceJobs
+    , jobRetention
+    , pruneJobs
     , createAdviceJob
     , getJob
     , runAdviceJob
@@ -47,7 +49,7 @@ import qualified Data.UUID         as UUID
 import qualified Data.UUID.V4      as UUID
 import Control.Monad              (mfilter)
 import Control.Monad.Logger       (LogLevel (..))
-import Data.Time.Clock            (diffUTCTime)
+import Data.Time.Clock            (NominalDiffTime, addUTCTime, diffUTCTime)
 import Data.Time.Format.ISO8601   (iso8601ParseM)
 import Data.Time.LocalTime        (addLocalTime, zonedTimeToLocalTime,
                                    zonedTimeToUTC)
@@ -73,8 +75,10 @@ statusText Failed    = "failed"
 
 -- | A single advice job. @period@ is the {start,end,days} object and
 -- @comparison@ the 'adviceComparison' shown above the finished report.
+-- @createdAt@ decides when a finished job is dropped (see 'pruneJobs').
 data AdviceJob = AdviceJob
     { jobId         :: Text
+    , jobCreatedAt  :: UTCTime
     , jobStatus     :: JobStatus
     , jobPeriod     :: A.Value
     , jobComparison :: A.Value
@@ -220,8 +224,8 @@ sleepStageTotals periods =
         ++ sleepTimes rows
     | (day, rows) <- M.toAscList byDay ]
   where
-    byDay = M.fromListWith (flip (++))
-        [ (day, [r])
+    byDay = groupInOrder
+        [ (day, r)
         | r <- periods, Just day <- [jsonText =<< jsonLookup "day" r] ]
 
 -- | The main period's clock times and vitals, plus the nap count and their
@@ -443,12 +447,30 @@ generateAdvice prompt = do
 newAdviceJobs :: IO AdviceJobs
 newAdviceJobs = newTVarIO M.empty
 
--- | Create a queued job with a fresh UUID and return its id.
+-- | How long a finished job stays pollable after it was created. The browser
+-- polls until the job finishes, and the advice itself is kept in
+-- advice_history, so an hour is plenty.
+jobRetention :: NominalDiffTime
+jobRetention = 60 * 60
+
+-- | Drop the finished jobs created more than 'jobRetention' before @now@.
+-- Queued and running jobs are kept whatever their age, so a worker never
+-- loses the job it is updating.
+pruneJobs :: UTCTime -> M.Map Text AdviceJob -> M.Map Text AdviceJob
+pruneJobs now = M.filter keep
+  where
+    cutoff = addUTCTime (negate jobRetention) now
+    keep j = jobStatus j `notElem` [Completed, Failed] || jobCreatedAt j > cutoff
+
+-- | Create a queued job with a fresh UUID and return its id. Expired jobs are
+-- pruned here, so the map holds at most the jobs of the last
+-- 'jobRetention' plus any still running.
 createAdviceJob :: AdviceJobs -> A.Value -> A.Value -> IO Text
 createAdviceJob jobs period comparison = do
     jid <- UUID.toText <$> UUID.nextRandom
-    let job = AdviceJob jid Queued period comparison "" Nothing
-    atomically $ modifyTVar' jobs (M.insert jid job)
+    now <- getCurrentTime
+    let job = AdviceJob jid now Queued period comparison "" Nothing
+    atomically $ modifyTVar' jobs (M.insert jid job . pruneJobs now)
     return jid
 
 getJob :: AdviceJobs -> Text -> IO (Maybe AdviceJob)

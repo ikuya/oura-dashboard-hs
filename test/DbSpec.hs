@@ -36,6 +36,11 @@ field _ _            = Nothing
 
 spec :: Spec
 spec = do
+    describe "groupInOrder" $ do
+        it "keeps each key's values in input order" $
+            groupInOrder [(1 :: Int, 'a'), (2, 'x'), (1, 'b'), (2, 'y'), (1, 'c')]
+                `shouldBe` M.fromList [(1, "abc"), (2, "xy")]
+
     describe "upsert_daily_metric / get_daily_metrics" $ do
         it "upserts and gets a daily metric" $ do
             rows <- runMem $ do

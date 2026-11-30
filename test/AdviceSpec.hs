@@ -13,7 +13,10 @@ import Data.Aeson ((.=))
 import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
 
-import Advice (adviceComparison, buildAdvicePrompt, buildHealthPayload)
+import Advice (AdviceJob (..), JobStatus (..), adviceComparison,
+               buildAdvicePrompt, buildHealthPayload, jobRetention, pruneJobs)
+import qualified Data.Map.Strict as M
+import Data.Time (addUTCTime)
 import DateText (DateRange (..))
 import Language (Language (..), allLanguages)
 import Db (SavedAdvice (..), replaceEvents, upsertDailyMetric, upsertSleepPeriods)
@@ -54,6 +57,19 @@ previousAdvice = SavedAdvice "2024-01-08T02:30:00+00:00"
 
 spec :: Spec
 spec = do
+    describe "pruneJobs" $ do
+        let now = UTCTime (fromGregorian 2024 1 14) 0
+            old = addUTCTime (negate jobRetention - 1) now
+            recentT = addUTCTime (negate jobRetention + 1) now
+            job jid created st = (jid, AdviceJob jid created st A.Null A.Null "" Nothing)
+            jobs = M.fromList
+                [ job "old-done" old Completed, job "old-failed" old Failed
+                , job "old-running" old Running, job "old-queued" old Queued
+                , job "new-done" recentT Completed ]
+        it "drops finished jobs past the retention and keeps the rest" $
+            M.keys (pruneJobs now jobs)
+                `shouldBe` ["new-done", "old-queued", "old-running"]
+
     describe "build_advice_prompt" $ do
         it "asks for no follow-up without a previous advice" $ do
             let prompt = buildAdvicePrompt Ja Nothing (A.object [])

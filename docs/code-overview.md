@@ -1,6 +1,6 @@
 # oura-dashboard-hs コード全体の解説
 
-> 最終更新: 2026-11-06（`582fbca` 時点）
+> 最終更新: 2026-11-30（`595892e` 時点）
 
 ## 1. これは何をするコードか
 
@@ -25,9 +25,9 @@ Oura Ring が計測した生体データ（睡眠・準備度・活動量・ス�
 | ファイル | 行数 | 役割 |
 |---|---|---|
 | `src/Oura.hs` | 151 | Oura API v2 クライアント。**fetch 関数を持つレコード型** (`OuraClient`) にすることで、テスト時にスタブへ差し替え可能。next_token ページネーション、15 秒タイムアウト、HTTP ステータスと例外を `OuraError` に正規化 |
-| `src/Db.hs` | 469 | SQLite クエリ層。raw SQL 中心（`INSERT OR REPLACE` / `INSERT OR IGNORE`、`substr`、`json_extract`、`GROUP BY`）。イベントの置き換え保存、月平均の集計もここ。export リストなしで `module Db where` |
+| `src/Db.hs` | 463 | SQLite クエリ層。raw SQL 中心（`INSERT OR REPLACE` / `INSERT OR IGNORE`、`substr`、`json_extract`、`GROUP BY`）。イベントの置き換え保存、月平均の集計もここ。export リストなしで `module Db where` |
 | `src/Sync.hs` | 364 | 増分同期の中核。`findMissingRange` / `backfillRanges` / `runSync`。心拍のみ 30 日窓で逆方向にループ |
-| `src/Advice.hs` | 494 | アドバイス生成。ペイロード構築・プロンプト・`claude` CLI 実行（`generateAdvice`、600 秒タイムアウト）と、TVar 上のインメモリ Map + `forkIO` ワーカーによる Web 用ジョブ |
+| `src/Advice.hs` | 521 | アドバイス生成。ペイロード構築・プロンプト・`claude` CLI 実行（`generateAdvice`、600 秒タイムアウト）と、TVar 上のインメモリ Map + `forkIO` ワーカーによる Web 用ジョブ |
 | `src/Language.hs` | 44 | アドバイスの出力言語 `Language`（`Ja`/`En`）。`parseLanguage` は `en-US` のような地域付きコードも受け付ける。Yesod の `Lang`（`Text` の別名）と衝突しないようこの名前 |
 | `src/Metric.hs` | 121 | `DailyMetric` / `EventKind` / `Metric` 型。メトリック名を `dailyMetricName` / `eventKindName` に一元化。`allDailyMetrics = [minBound..maxBound]` で総当たりを保証 |
 | `src/DateText.hs` | 87 | `DayText`（`YYYY-MM-DD` の newtype）と `DateRange`。`parseDayText` は外部入力向けの検証付き `Maybe` 版、`parseDay` は `Day` への変換で失敗時 `error`。`todayIn` / `todayUtc` |
@@ -233,7 +233,7 @@ flowchart LR
 
 - **`Oura.hs`** — `OuraClient` は日次メトリックごとの `DateRange -> IO [Value]` フィールドに加え、`getHeartrate`/`getSleepPeriods`/`getEvents :: EventKind -> DateRange -> IO [Value]` を持つレコード。`realClient` が http-conduit で実装し、`next_token` を追って全ページを結合する。イベント系エンドポイント（`enhanced_tag`/`workout`/`session`）は `end_date` を排他的に扱う（1 日範囲だと空が返る）ため、終了日の翌日を渡している。非 2xx や通信失敗は `OuraError` として投げ、`Sync.tryOura` が捕捉する。テストではこのレコードをスタブに差し替える。
 - **`Db.hs`** — raw SQL によるクエリ層。
-  - `mergeRow` が `data_json` に `day`/`score` を上書きマージする（DB の `score` 列が優先）。`getDailyMetricsBulk` は `M.fromListWith (flip (++))` で (metric, day) 順の行を集約。
+  - `mergeRow` が `data_json` に `day`/`score` を上書きマージする（DB の `score` 列が優先）。`getDailyMetricsBulk` は `groupInOrder`（キーごとに入力順を保って線形にまとめる）で (metric, day) 順の行を集約。
   - `mainSleepPeriod`（その日の本睡眠の選択：`long_sleep` 優先、なければ `late_nap` を除いた中で就床時間最長。`static/helpers.js` の `mainPeriod` と同じ規則）は、月平均でも使うため `Advice` からここへ移った。
   - **イベント**：`replaceEvents` は範囲内の同種イベントを `DELETE` してから `INSERT OR REPLACE` する。Oura アプリでタグを消すと次の取得結果から単に消えるだけなので、upsert だけでは残り続けてしまうため。`getEvents` は範囲に掛かるもの（タグは `start_day`〜`end_day` のどこかが範囲に入れば対象）を開始順に返し、セッションの 5 秒間隔系列（`heart_rate` など）は落とす。`getAllEvents` が kind 名をキーにまとめる。
   - **アドバイス履歴**：`getAdviceDates` は保存日（`saved_at` の UTC 日付）ごとに最新 1 件を一覧用に返し、`getAdviceForDate` はその日に保存された全件を古い順に返す（同じ日にボタンを押し直しても前の分は上書きされない）。
@@ -245,7 +245,7 @@ flowchart LR
   - `buildAdvicePrompt`（英語の共通システムプロンプト＋JSON。出力言語・見出し・「特になし」に当たる語だけを `adviceStrings :: Language -> AdviceStrings` から差し込み、末尾で「レポート全体を〜語で書くこと」と指示する。`getAdviceBefore` で得た直前のアドバイスがあれば、それを踏まえて「前回からの変化」の節を書かせる）
   - `adviceComparison`（レポート上部に出す主要スコアの「今回期間 vs 前回期間」の平均）、`hasHealthData`（データ皆無の判定）
   - `generateAdvice`（`claude -p ... --model opus` を `proc` + `readCreateProcessWithExitCode` で実行、600 秒 `timeout`。Web ジョブと `ScheduledAdvice` で共有）。失敗は `AdviceError`（`ClaudeNotFound`/`ClaudeFailed`/`AdviceTimeout`）で返し、API には `adviceErrorCode` のコードと英語の `adviceErrorMessage` を、ログには後者を出す。利用者向けの文言への翻訳はフロント（`static/i18n.js`）が持つ
-  - `createAdviceJob`（UUID 発行、`TVar (Map Text AdviceJob)` に `Queued` で登録）→`runAdviceJob`（`forkIO` 済みの別スレッドで `generateAdvice` を呼び、成功時は `advice_history` に保存）
+  - `createAdviceJob`（UUID 発行、`TVar (Map Text AdviceJob)` に `Queued` で登録。同時に `pruneJobs` で作成から 1 時間を過ぎた完了・失敗ジョブを捨てる）→`runAdviceJob`（`forkIO` 済みの別スレッドで `generateAdvice` を呼び、成功時は `advice_history` に保存）
 - **`Backup.hs`** — `backupDatabase` は `VACUUM INTO` で `oura-YYYY-MM-DD.db.partial` に書き出してからリネームする（クラッシュしても途中までのファイルが `oura-*.db` として残らない）。SQLite 自身が一貫したスナップショットを書くので、Web サーバやアドバイスジョブが書き込み中でも安全。`VACUUM` はトランザクション内では失敗するため `runSqlPoolNoTransaction` を使う。同じ日の再実行は上書きし、`staleBackups` で新しい `backup-keep`（既定 14）世代だけ残す。`backup-dir` が空（既定）ならバックアップしない（複製 DB での開発実行が本物のバックアップを上書きしないように）。
 
 ### Handler 層
@@ -291,13 +291,13 @@ flowchart LR
 
 Oura の心拍 API はタイムスタンプを UTC（`...Z`）で返し、`Db.upsertHeartrateBatch` は `day = take 10 ts` で `day` を付けるので、`heartrate.day` は UTC の日付になる（`oura.db` の行もすべて `Z` 付きであることを確認済み）。一方、フロントの 1 日表示は、ブラウザの現地日付（`state.hrDate`）を `start`/`end` に入れて `/api/heartrate` を問い合わせる。そのため日本にいても「11/6」を選ぶと、11/6 9:00 から 11/7 8:59 まで（JST）が表示される（米国東部なら前日 19:00 から当日 19:00 まで（現地時刻））。グラフの横軸はブラウザ時刻なので点の時刻は正しく、切り出す範囲だけがずれる。7 日表示でも両端が同じだけずれる。直し方は、取り込み時に `day` を JST で付ける方法と、1 日表示を時刻の範囲で問い合わせる方法がある。
 
-### c) 中: アドバイスジョブが無制限に蓄積する
+### c) 解消済み: アドバイスジョブが無制限に蓄積する
 
-`Advice.AdviceJobs`（`TVar (Map Text AdviceJob)`）から完了・失敗ジョブを回収する仕組みがない。長時間稼働でメモリが単調増加する（定期アドバイスはこの Map を使わないので影響しない）。TTL 付き削除を入れれば解消できる。
+`Advice.AdviceJobs`（`TVar (Map Text AdviceJob)`）から完了・失敗ジョブを回収する仕組みがなく、長時間稼働でメモリが単調増加していた。ジョブに作成時刻（`jobCreatedAt`）を持たせ、`createAdviceJob` が新しいジョブを登録するのと同じトランザクションで `pruneJobs` を通し、作成から `jobRetention`（1 時間）を過ぎた完了・失敗ジョブを捨てるようにしたので、現在は解消している。キュー中・実行中のジョブは古くても残す（CLI は 600 秒で打ち切られるので実際には古くならない）。ブラウザは完了までポーリングし、アドバイス本体は `advice_history` に残るため、1 時間で十分。
 
-### d) 低: `getDailyMetricsBulk` の集約が O(n²) になりうる
+### d) 解消済み: `getDailyMetricsBulk` の集約が O(n²) になりうる
 
-`Db.getDailyMetricsBulk` は `M.fromListWith (flip (++))` で行を集約するが、`flip (++) new old = old ++ new` は毎回 `old` 全体をたどるため、1 メトリックあたりの行数の二乗に比例する。14〜30 日分なら無害だが、カスタム期間で数年分を指定すると劣化する。逆順に積んで最後に `reverse` するか `Data.Sequence` を使えば線形になる。（同じ書き方の `mainSleepPeriods` はキーが日なので 1 キーあたり数行で、問題にならない。）
+`Db.getDailyMetricsBulk` は `M.fromListWith (flip (++))` で行を集約しており、`flip (++) new old = old ++ new` が毎回 `old` 全体をたどるため、カスタム期間で数年分を指定すると 1 メトリックあたりの行数の二乗に比例して劣化していた。入力を逆順にたどって先頭に積む `Db.groupInOrder` に置き換え、線形にした。同じ書き方だった `mainSleepPeriods` と `Advice.sleepStageTotals` も同じ関数を使う。
 
 ### e) 低: 睡眠の時刻表示が画面ごとに異なるタイムゾーン基準
 
