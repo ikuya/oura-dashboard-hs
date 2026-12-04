@@ -1,13 +1,13 @@
 // The dashboard's charts, one module per section under charts/: common.js
 // (Chart.js defaults and shared parts), baseline.js (the trailing averages),
-// cards.js, scores.js, sleep.js, vitals.js, correlation.js, events.js,
+// cards.js, scores.js, sleep.js (with sleepdebt.js), vitals.js, correlation.js, events.js,
 // stress.js and activity.js. This module only draws them all for the selected
 // range.
 import { SERIES_BLUE, SERIES_ORANGE, SERIES_AQUA } from "./charts/common.js";
 import { renderCards } from "./charts/cards.js";
 import { renderScores, renderSleepQuality, renderContributorHeatmap,
          READINESS_CONTRIBUTORS, SLEEP_CONTRIBUTORS } from "./charts/scores.js";
-import { renderStageDurations, renderBedtimeWake } from "./charts/sleep.js";
+import { renderStageDurations, renderBedtimeWake, renderSleepDebt } from "./charts/sleep.js";
 import { nightlyVitalsRows, renderNightlyVitals, renderSpo2, renderTemperature,
          renderHeartRate, renderResilience, renderCardioAge } from "./charts/vitals.js";
 import { renderBedtimeScore, renderWeekdayAverages, renderNextDay } from "./charts/correlation.js";
@@ -35,6 +35,7 @@ export function renderAll(data, hrData, state) {
 
   renderStageDurations(periods, state);
   renderBedtimeWake(periods, state);
+  renderSleepDebt(state.history?.sleepPeriods ?? periods, past("sleep"), state);
   renderNightlyVitals(periods, vitalsHistory, state);
   renderBedtimeScore(periods, sleep, state);
   renderWeekdayAverages([

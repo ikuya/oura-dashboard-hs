@@ -56,6 +56,7 @@
       <div class="card-sub" id="card-sleep-date"></div>
       <div class="card-delta" id="card-sleep-delta"></div>
       <div class="card-drag" id="card-sleep-drag"></div>
+      <div class="card-drag" id="card-sleep-debt"></div>
     </div>
     <div class="card">
       <div class="card-label">Activity</div>
@@ -153,6 +154,23 @@
     <div class="chart-card">
       <h2>Bedtime / Wake</h2>
       <div class="chart-box tall"><canvas id="chart-bedtime-wake"></canvas></div>
+    </div>
+  </div>
+
+  <div class="chart-row">
+    <div class="chart-card">
+      <h2>Sleep Debt / Regularity
+        <span style="font-weight:400;text-transform:none;letter-spacing:0;">
+          <span class="chart-day-nav" title="Nightly sleep target">
+            target
+            <button id="sleep-target-down" aria-label="Lower the sleep target">&#8249;</button>
+            <span id="sleep-target-label"></span>
+            <button id="sleep-target-up" aria-label="Raise the sleep target">&#8250;</button>
+          </span>
+          <span class="chart-note">shortfall summed over 14 days; SD of bedtime / wake</span>
+        </span>
+      </h2>
+      <div class="chart-box"><canvas id="chart-sleep-debt"></canvas></div>
     </div>
   </div>
 

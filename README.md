@@ -15,6 +15,9 @@ frontend (Chart.js) over a JSON API.
   selected range
 - **Bedtime / wake** — per-day bars from bedtime to wake on a clock axis, with
   sleep onset, nap markers and range medians
+- **Sleep debt & regularity** — the shortfall against a nightly target (7.5 h by
+  default, adjustable on the chart) summed over 14 days, and the spread (SD) of
+  bedtime and wake over 7 / 14 days
 - **Nightly HRV & heart rate** — per-night average HRV, lowest and average heart
   rate (respiratory rate in the tooltip), and the 5-minute HRV / heart rate
   curves overlaid on the hypnogram
@@ -354,6 +357,7 @@ sudo logrotate -f /etc/logrotate.d/oura-dashboard   # force a rotation
 
 ```bash
 stack test
+node --test test/js/   # the frontend's pure calculations
 ```
 
 ## Project layout
