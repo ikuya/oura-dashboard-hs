@@ -57,6 +57,12 @@ Bedtime / Wake は中央値を出すが、「どれだけ足りていないか�
 - 仮眠の扱いは `sleep_score_delta` が null でないものだけを数える既存の規則（`mainPeriod`
   と同じ）に合わせる。
 
+- 対応済み（2026-12-05、#2）：Bedtime / Wake の下に Sleep Debt / Regularity チャート
+  （14 日の不足の累計と、就寝・起床時刻の 14 日標準偏差。7 日の値と Timing contributor は
+  ツールチップ）と、Sleep カードに負債と就寝のばらつきの 1 行。目標は見出しの ‹ › で
+  6〜9 時間から選び、localStorage に保存。計算は `charts/sleepdebt.js` に置き
+  `node --test test/js/` で固定
+
 ### 22. 日付・タイムゾーンの扱いの統一（中）
 
 `code-overview.md` §4 の a / b / e / j をまとめて解く。特に b は日常的に踏む。
