@@ -13,7 +13,7 @@ import Data.Aeson ((.=))
 import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
 
-import Advice (AdviceJob (..), JobStatus (..), adviceComparison,
+import Advice (AdviceJob (..), JobStatus (..), adviceComparison, extractKeyFields,
                buildAdvicePrompt, buildHealthPayload, jobRetention, pruneJobs)
 import qualified Data.Map.Strict as M
 import Data.Time (addUTCTime)
@@ -69,6 +69,24 @@ spec = do
         it "drops finished jobs past the retention and keeps the rest" $
             M.keys (pruneJobs now jobs)
                 `shouldBe` ["new-done", "old-queued", "old-running"]
+
+    describe "extractKeyFields" $ do
+        it "keeps the breathing disturbance index of an SpO2 row" $
+            field "breathing_disturbance_index"
+                (extractKeyFields Spo2 (A.object
+                    [ "day" .= ("2024-01-01" :: Text)
+                    , "spo2_percentage" .= A.object ["average" .= (95.2 :: Double)]
+                    , "breathing_disturbance_index" .= (11 :: Int) ]))
+                `shouldBe` Just (A.Number 11)
+        it "keeps the contributors of a resilience row" $ do
+            let contributors = A.object
+                    [ "sleep_recovery" .= (50.8 :: Double), "daytime_recovery" .= (49.6 :: Double)
+                    , "stress" .= (48.6 :: Double) ]
+            field "contributors"
+                (extractKeyFields Resilience (A.object
+                    [ "day" .= ("2024-01-01" :: Text), "level" .= ("solid" :: Text)
+                    , "contributors" .= contributors ]))
+                `shouldBe` Just contributors
 
     describe "build_advice_prompt" $ do
         it "asks for no follow-up without a previous advice" $ do

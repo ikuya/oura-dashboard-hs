@@ -1,5 +1,6 @@
 import { mainPeriod } from "./helpers.js";
 import { READINESS_CONTRIBUTORS, SLEEP_CONTRIBUTORS } from "./charts/scores.js";
+import { RESILIENCE_CONTRIBUTORS } from "./charts/vitals.js";
 import { tagLabelsByDay, workoutsByDay, activityLabel, eventMinutes } from "./charts/events.js";
 
 // One row per day of the selected range, built from what the dashboard already
@@ -29,8 +30,11 @@ const DAILY_COLUMNS = [
   ["recovery_high_min", "stress", (r) => minutes(r.recovery_high)],
   ["stress_day_summary", "stress", (r) => r.day_summary],
   ["spo2_pct", "spo2", (r) => r.score],
+  ["breathing_disturbance_index", "spo2", (r) => r.breathing_disturbance_index],
   ["temperature_deviation_c", "temperature", (r) => r.temperature_deviation ?? r.score],
   ["resilience_level", "resilience", (r) => r.level],
+  ...RESILIENCE_CONTRIBUTORS.map(({ key }) =>
+    [`resilience_${key}`, "resilience", (r) => r.contributors?.[key]]),
   ["vascular_age", "cardiovascular_age", (r) => r.vascular_age ?? r.score],
   ...[["readiness", READINESS_CONTRIBUTORS], ["sleep", SLEEP_CONTRIBUTORS]].flatMap(([metric, contributors]) =>
     contributors.map(({ key }) => [`${metric}_${key}`, metric, (r) => r.contributors?.[key]])),

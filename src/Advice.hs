@@ -193,11 +193,13 @@ extractKeyFields metric row =
             Stress      ->
                 [ ("stress_high", g "stress_high"), ("recovery_high", g "recovery_high")
                 , ("day_summary", g "day_summary") ]
-            Spo2        -> [("spo2_percentage", g "spo2_percentage")]
+            Spo2        ->
+                [ ("spo2_percentage", g "spo2_percentage")
+                , ("breathing_disturbance_index", g "breathing_disturbance_index") ]
             Temperature ->
                 [ ("temperature_deviation", g "temperature_deviation")
                 , ("temperature_trend_deviation", g "temperature_trend_deviation") ]
-            Resilience        -> [("level", g "level")]
+            Resilience        -> [("level", g "level"), ("contributors", g "contributors")]
             CardiovascularAge -> [("vascular_age", g "vascular_age")]
             VO2Max            -> []
     in A.Object (KM.fromList (base ++ extra))
