@@ -331,40 +331,60 @@ monthlyMeans values =
 -- days, keyed by series name. A month without a value for a series is absent
 -- from its list.
 getMonthlyMeans :: (MonadIO m) => ReaderT SqlBackend m (Map Text [A.Value])
-getMonthlyMeans = do
+getMonthlyMeans = map monthlyMeans <$> getLongTermSeries Nothing
+
+-- | The daily values of every series of the long-term view, keyed by series
+-- name, over a range, or every stored day without one. Every series is
+-- present, with an empty list when it has no value in the range.
+getLongTermSeries
+    :: (MonadIO m)
+    => Maybe DateRange -> ReaderT SqlBackend m (Map Text [(DayText, Double)])
+getLongTermSeries range = do
+    let (rangeSql, rangeParams) = dayRangeCondition range
     daily <- forM monthlyDailySeries $ \(name, metric, expr) -> do
         rows <- rawSql
             ("SELECT day, CAST(" <> expr <> " AS REAL) FROM daily_metrics WHERE metric = ? AND "
-                <> expr <> " IS NOT NULL")
-            [toPersistValue (dailyMetricName metric)]
-        return (name, monthlyMeans [ (day, v) | (Single day, Single v) <- rows ])
-    nights <- mainSleepPeriods
-    let vitals = [ (f, monthlyMeans [ (day, v) | (day, p) <- nights
-                                               , Just v <- [jsonDouble =<< jsonLookup f p] ])
+                <> expr <> " IS NOT NULL" <> rangeSql)
+            (toPersistValue (dailyMetricName metric) : rangeParams)
+        return (name, [ (day, v) | (Single day, Single v) <- rows ])
+    nights <- mainSleepPeriods range
+    let vitals = [ (f, [ (day, v) | (day, p) <- nights
+                                  , Just v <- [jsonDouble =<< jsonLookup f p] ])
                  | f <- monthlySleepFields ]
     return $ M.fromList (daily ++ vitals)
 
--- | Every stored day's main sleep period, narrowed to what picking it and
--- 'monthlySleepFields' need. The whole records hold the 5-minute series, so
--- the fields are extracted in SQL rather than decoding each one here.
-mainSleepPeriods :: (MonadIO m) => ReaderT SqlBackend m [(DayText, A.Value)]
-mainSleepPeriods = do
+-- | An SQL condition on the @day@ column (with a leading @AND@) and its
+-- parameters, or nothing without a range.
+dayRangeCondition :: Maybe DateRange -> (Text, [PersistValue])
+dayRangeCondition Nothing = ("", [])
+dayRangeCondition (Just (DateRange start end)) =
+    (" AND day >= ? AND day <= ?", [toPersistValue start, toPersistValue end])
+
+-- | Each day's main sleep period, over a range or every stored day, narrowed
+-- to what picking it and 'monthlySleepFields' need. The whole records hold
+-- the 5-minute series, so the fields are extracted in SQL rather than
+-- decoding each one here.
+mainSleepPeriods
+    :: (MonadIO m) => Maybe DateRange -> ReaderT SqlBackend m [(DayText, A.Value)]
+mainSleepPeriods range = do
     let fields = "type" : "time_in_bed" : monthlySleepFields
         extract f = "'" <> f <> "', json_extract(data_json, '$." <> f <> "')"
+        (rangeSql, rangeParams) = dayRangeCondition range
     rows <- rawSql
         ("SELECT day, json_object(" <> intercalate ", " (map extract fields)
             <> ") FROM sleep_periods WHERE type NOT IN ("
             <> intercalate "," (map (const "?") hiddenSleepTypes)
-            <> ") AND " <> countedSleepCondition <> " ORDER BY bedtime_start")
-        (map toPersistValue hiddenSleepTypes)
+            <> ") AND " <> countedSleepCondition <> rangeSql <> " ORDER BY bedtime_start")
+        (map toPersistValue hiddenSleepTypes ++ rangeParams)
     -- Ordered by bedtime_start, so each day's periods keep the order
     -- 'mainSleepPeriod' breaks ties by.
     let byDay = groupInOrder
             [ (day, A.Object (parseDataJson p)) | (Single day, Single p) <- rows ]
     return [ (day, p) | (day, ps) <- M.toList byDay, Just p <- [mainSleepPeriod ps] ]
 
+-- | Save an advice and return its @saved_at@, which names it from then on.
 saveAdvice
-    :: (MonadIO m) => DayText -> DayText -> Text -> ReaderT SqlBackend m ()
+    :: (MonadIO m) => DayText -> DayText -> Text -> ReaderT SqlBackend m Text
 saveAdvice periodStart periodEnd content = do
     now <- nowIso
     rawExecute
@@ -374,6 +394,7 @@ saveAdvice periodStart periodEnd content = do
         , toPersistValue periodEnd
         , toPersistValue content
         ]
+    return now
 
 getAdviceDates :: (MonadIO m) => ReaderT SqlBackend m [A.Value]
 getAdviceDates = do
@@ -405,6 +426,14 @@ getAdviceBefore savedAt = do
         [toPersistValue savedAt]
     return $ savedAdviceRow <$> headMay rows
 
+-- | The advice saved at exactly the given @saved_at@.
+getAdviceAt :: (MonadIO m) => Text -> ReaderT SqlBackend m (Maybe SavedAdvice)
+getAdviceAt savedAt = do
+    rows <- rawSql
+        "SELECT saved_at, period_start, period_end, content FROM advice_history WHERE saved_at = ? LIMIT 1"
+        [toPersistValue savedAt]
+    return $ savedAdviceRow <$> headMay rows
+
 savedAdviceRow
     :: (Single Text, Single DayText, Single DayText, Single Text) -> SavedAdvice
 savedAdviceRow (Single at, Single ps, Single pe, Single content) =
@@ -418,6 +447,33 @@ getAdviceForDate day =
     map savedAdviceRow <$> rawSql
         "SELECT saved_at, period_start, period_end, content FROM advice_history WHERE substr(saved_at, 1, 10) = ? ORDER BY saved_at"
         [toPersistValue day]
+
+-- | A follow-up question asked about a saved advice, and its answer.
+data Followup = Followup
+    { followupAskedAt  :: Text
+    , followupQuestion :: Text
+    , followupAnswer   :: Text
+    } deriving (Eq, Show)
+
+-- | Save a follow-up on the advice saved at @adviceSavedAt@ and return its
+-- @asked_at@.
+saveFollowup
+    :: (MonadIO m) => Text -> Text -> Text -> ReaderT SqlBackend m Text
+saveFollowup adviceSavedAt question answer = do
+    now <- nowIso
+    rawExecute
+        "INSERT INTO advice_followups (advice_saved_at, asked_at, question, answer) VALUES (?, ?, ?, ?)"
+        [ toPersistValue adviceSavedAt, toPersistValue now
+        , toPersistValue question, toPersistValue answer ]
+    return now
+
+-- | The follow-ups on the advice saved at @adviceSavedAt@, oldest first.
+getFollowups :: (MonadIO m) => Text -> ReaderT SqlBackend m [Followup]
+getFollowups adviceSavedAt = do
+    rows <- rawSql
+        "SELECT asked_at, question, answer FROM advice_followups WHERE advice_saved_at = ? ORDER BY asked_at"
+        [toPersistValue adviceSavedAt]
+    return [ Followup at q a | (Single at, Single q, Single a) <- rows ]
 
 -- | The mean score of each metric over a range, skipping days without one.
 -- A metric with no scored day in the range is absent from the map.

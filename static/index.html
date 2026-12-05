@@ -39,6 +39,7 @@
   <div class="status-row">
     <div id="status-bar"></div>
     <div id="sync-freshness" class="sync-freshness"></div>
+    <div id="advice-freshness" class="sync-freshness stale hidden" role="status" data-i18n-lang></div>
     <div id="health-warning" class="health-warning hidden" role="status"></div>
   </div>
 
@@ -350,7 +351,14 @@
       <div class="advice-modal-period" id="advice-period"></div>
       <div class="advice-versions" id="advice-versions"></div>
       <div class="advice-comparison" id="advice-comparison"></div>
-      <div id="advice-content" class="advice-content"></div>
+      <div class="advice-scroll" id="advice-scroll">
+        <div id="advice-content" class="advice-content"></div>
+        <div id="advice-followups" class="advice-followups"></div>
+      </div>
+      <form id="advice-followup-form" class="advice-followup-form hidden">
+        <textarea id="advice-followup-input" rows="2" maxlength="1000" data-i18n-placeholder="followup.placeholder" data-i18n-aria-label="followup.placeholder"></textarea>
+        <button id="advice-followup-btn" type="submit" data-i18n="followup.ask"></button>
+      </form>
     </div>
   </div>
 </div>

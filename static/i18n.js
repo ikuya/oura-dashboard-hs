@@ -38,6 +38,11 @@ const MESSAGES = {
     "error.failed": "分析に失敗しました。",
     "calendar.prev": "前の月",
     "calendar.next": "次の月",
+    "followup.placeholder": "このアドバイスについて質問する（例: この日の夜が悪かった理由は？）",
+    "followup.ask": "質問",
+    "loading.followup": "Claudeが回答を考えています...",
+    "error.bad_question": "質問を入力してください（1000 文字まで）。",
+    "freshness.advice": "⚠ 前回のアドバイスから {days} 日 — 定期実行（oura-advice）を確認してください",
   },
   en: {
     "lang.button": "EN",
@@ -67,6 +72,11 @@ const MESSAGES = {
     "error.failed": "The analysis failed.",
     "calendar.prev": "Previous month",
     "calendar.next": "Next month",
+    "followup.placeholder": "Ask about this advice (e.g. why was that night bad?)",
+    "followup.ask": "Ask",
+    "loading.followup": "Claude is working on an answer...",
+    "error.bad_question": "Enter a question (up to 1000 characters).",
+    "freshness.advice": "⚠ {days} days since the last advice — check the scheduled run (oura-advice)",
   },
 };
 
@@ -116,6 +126,7 @@ export function applyStaticTexts(root = document) {
   for (const el of root.querySelectorAll("[data-i18n-lang]")) el.lang = current;
   for (const el of root.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
   for (const el of root.querySelectorAll("[data-i18n-title]")) el.title = t(el.dataset.i18nTitle);
+  for (const el of root.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
   for (const el of root.querySelectorAll("[data-i18n-aria-label]")) {
     el.setAttribute("aria-label", t(el.dataset.i18nAriaLabel));
   }

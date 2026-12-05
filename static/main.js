@@ -1,5 +1,6 @@
 import { apiFetch } from "./api.js";
-import { localDateStr, todayStr, daysAgoStr, setStatus, mainPeriod, syncFreshness, formatAge } from "./helpers.js";
+import { localDateStr, todayStr, daysAgoStr, setStatus, mainPeriod, syncFreshness, formatAge,
+         adviceFreshness, parseSavedAt } from "./helpers.js";
 import { renderAll } from "./charts.js";
 import { renderHypnogram, renderSleepDebt, setupSleepTarget } from "./charts/sleep.js";
 import { renderMonthly } from "./charts/longterm.js";
@@ -532,6 +533,126 @@ function renderMarkdown(el, markdown) {
   el.innerHTML = DOMPurify.sanitize(marked.parse(markdown));
 }
 
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Poll a report or follow-up job until it finishes: its data when it
+// completed, an AdviceFailed when it failed.
+async function pollAdviceJob(jobId) {
+  // Outlast the server's 600 s CLI timeout (Advice.generateTimeout) so the
+  // server's own failure is shown rather than a client-side give-up.
+  const maxAttempts = 410;
+  for (let i = 0; i < maxAttempts; i++) {
+    const res = await apiFetch(`/api/advice/${jobId}`);
+    const data = await res.json();
+
+    if (data.status === "completed") {
+      return data;
+    }
+    if (data.status === "failed") {
+      throw new AdviceFailed(adviceErrorText(data));
+    }
+    await wait(1500);
+  }
+  throw new AdviceFailed(t("error.timeout"));
+}
+
+// --- Advice follow-ups ---
+// The questions asked about the advice the modal shows, and the form to ask
+// another. The form is there only while a saved advice is shown: a follow-up
+// names its advice by saved_at.
+const adviceFollowups = (function () {
+  const listEl = document.getElementById("advice-followups");
+  const form = document.getElementById("advice-followup-form");
+  const input = document.getElementById("advice-followup-input");
+  const askBtn = document.getElementById("advice-followup-btn");
+  let savedAt = null;
+  // Bumped whenever the modal moves to another advice, so an answer that
+  // arrives afterwards (it is saved regardless) leaves the new one alone.
+  let shown = 0;
+
+  function renderItem(question) {
+    const item = document.createElement("div");
+    item.className = "followup";
+    const q = document.createElement("p");
+    q.className = "followup-question";
+    q.textContent = question;
+    const a = document.createElement("div");
+    a.className = "followup-answer";
+    item.append(q, a);
+    listEl.append(item);
+    return a;
+  }
+
+  function setBusy(busy) {
+    askBtn.disabled = busy;
+    input.disabled = busy;
+  }
+
+  // Show the follow-ups of the advice saved at `at`; null hides the form.
+  function show(at, followups = []) {
+    shown++;
+    if (!at) document.getElementById("advice-scroll").scrollTop = 0;
+    savedAt = at;
+    listEl.replaceChildren();
+    for (const f of followups) renderMarkdown(renderItem(f.question), f.answer);
+    form.classList.toggle("hidden", !at);
+    input.value = "";
+    setBusy(false);
+  }
+
+  async function ask() {
+    const question = input.value.trim();
+    if (!question || !savedAt) return;
+    const mine = shown;
+    setBusy(true);
+    const answerEl = renderItem(question);
+    showLoading(answerEl, t("loading.followup"));
+    answerEl.scrollIntoView({ block: "nearest" });
+    try {
+      const res = await apiFetch("/api/advice-followups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ saved_at: savedAt, question, lang: getLang() }),
+      });
+      const queued = await res.json();
+      if (!res.ok) throw new AdviceFailed(adviceErrorText(queued));
+      const data = await pollAdviceJob(queued.job_id);
+      if (mine !== shown) return;
+      renderMarkdown(answerEl, data.advice || "");
+      input.value = "";
+    } catch (e) {
+      if (mine !== shown) return;
+      const key = e instanceof AdviceFailed ? "error" : "error.network";
+      showError(answerEl, t(key, { message: e.message }));
+    } finally {
+      if (mine === shown) setBusy(false);
+    }
+  }
+
+  form.addEventListener("submit", (e) => { e.preventDefault(); ask(); });
+  // Enter adds a line, as in any text area; Ctrl/Cmd+Enter sends.
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(); }
+  });
+
+  return { show };
+})();
+
+// --- Advice freshness ---
+// The scheduled advice fails silently (cron logs it and exits 1), so the
+// dashboard says when the latest advice is older than the schedule allows.
+let adviceHistory = [];
+
+function renderAdviceFreshness() {
+  const el = document.getElementById("advice-freshness");
+  const freshness = adviceFreshness(adviceHistory);
+  el.classList.toggle("hidden", !freshness?.stale);
+  el.textContent = freshness?.stale ? t("freshness.advice", { days: freshness.days }) : "";
+}
+window.addEventListener("langchange", renderAdviceFreshness);
+
 // --- Advice button ---
 (function () {
   const adviceBtn = document.getElementById("advice-btn");
@@ -591,29 +712,6 @@ function renderMarkdown(el, markdown) {
 
   adviceBtn.addEventListener("click", () => openConfirm());
 
-  async function wait(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
-  async function pollAdviceJob(jobId) {
-    // Outlast the server's 600 s CLI timeout (Advice.generateTimeout) so the
-    // server's own failure is shown rather than a client-side give-up.
-    const maxAttempts = 410;
-    for (let i = 0; i < maxAttempts; i++) {
-      const res = await apiFetch(`/api/advice/${jobId}`);
-      const data = await res.json();
-
-      if (data.status === "completed") {
-        return data;
-      }
-      if (data.status === "failed") {
-        throw new AdviceFailed(adviceErrorText(data));
-      }
-      await wait(1500);
-    }
-    throw new AdviceFailed(t("error.timeout"));
-  }
-
   confirmOkBtn.addEventListener("click", async () => {
     closeConfirm();
     adviceBtn.disabled = true;
@@ -624,6 +722,7 @@ function renderMarkdown(el, markdown) {
     copyBtn.disabled = true;
     copyBtn.textContent = t("copy.label");
     sharedAdviceRaw = "";
+    adviceFollowups.show(null);
     showLoading(contentEl, t("loading.analyzing"));
     openModal();
 
@@ -648,6 +747,7 @@ function renderMarkdown(el, markdown) {
       renderAdviceComparison(comparisonEl, data.comparison);
       sharedAdviceRaw = data.advice || "";
       renderMarkdown(contentEl, sharedAdviceRaw);
+      adviceFollowups.show(data.saved_at ?? null);
       copyBtn.disabled = false;
       if (typeof refreshAdviceCalendar === "function") refreshAdviceCalendar();
     } catch (e) {
@@ -684,6 +784,8 @@ function renderMarkdown(el, markdown) {
       const list = await res.json();
       calState.adviceDates = new Set(list.map(e => e.day));
       renderCalendar();
+      adviceHistory = list;
+      renderAdviceFreshness();
     } catch (_) {}
   }
 
@@ -729,9 +831,9 @@ function renderMarkdown(el, markdown) {
   }
 
   // A saved_at like 2024-01-14T05:05:00.123456+00:00 in local time: "14:05",
-  // or "2024/01/14 14:05" with the date. Date can't parse microseconds.
+  // or "2024/01/14 14:05" with the date.
   function savedStamp(savedAt, withDate) {
-    const d = new Date(savedAt.replace(/(\.\d{3})\d+/, "$1"));
+    const d = parseSavedAt(savedAt);
     if (isNaN(d)) return savedAt;
     const opts = { hour: "2-digit", minute: "2-digit" };
     if (withDate) Object.assign(opts, { year: "numeric", month: "2-digit", day: "2-digit" });
@@ -759,6 +861,7 @@ function renderMarkdown(el, markdown) {
     periodEl.textContent = "";
     if (!savedAt) versionsEl.replaceChildren();
     comparisonEl.replaceChildren();
+    adviceFollowups.show(null);
     showLoading(contentEl, t("loading.history"));
     openModal();
 
@@ -778,6 +881,7 @@ function renderMarkdown(el, markdown) {
       renderAdviceComparison(comparisonEl, data.comparison);
       sharedAdviceRaw = data.advice || "";
       renderMarkdown(contentEl, sharedAdviceRaw);
+      adviceFollowups.show(data.saved_at, data.followups);
       copyBtn.disabled = false;
     } catch (e) {
       showError(contentEl, t("error.network", { message: e.message }));
@@ -824,4 +928,7 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
 // --- Init ---
 loadData();
 // A tab left open would otherwise keep showing the age it had at load time.
-setInterval(loadSyncStatus, 10 * 60 * 1000);
+setInterval(() => {
+  loadSyncStatus();
+  if (typeof refreshAdviceCalendar === "function") refreshAdviceCalendar();
+}, 10 * 60 * 1000);

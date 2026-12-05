@@ -33,6 +33,16 @@ AdviceHistory sql=advice_history
     content     Text
     deriving Show
 
+-- Follow-up questions asked about a saved advice, and their answers. An
+-- advice is named by its saved_at (advice_history has no other stable key in
+-- the API), so that is what a follow-up refers to.
+AdviceFollowup sql=advice_followups
+    adviceSavedAt Text  sql=advice_saved_at
+    askedAt       Text  sql=asked_at
+    question      Text
+    answer        Text
+    deriving Show
+
 -- Sleep period documents from /v2/usercollection/sleep. Unlike daily_metrics
 -- there can be several rows per day (a long sleep plus naps), so the Oura
 -- document id is the natural key rather than (metric, day). This table is new

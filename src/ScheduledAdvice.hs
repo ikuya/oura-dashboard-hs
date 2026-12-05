@@ -71,7 +71,7 @@ scheduledAdvice settings = do
                     $logError $ "scheduled advice failed: " <> adviceErrorMessage err
                     return (ExitFailure 1)
                 Right advice -> do
-                    runSqlPool (saveAdvice start today advice) pool
+                    void $ runSqlPool (saveAdvice start today advice) pool
                     finished <- liftIO getCurrentTime
                     $logInfo $ "scheduled advice saved in "
                              <> tshow (diffUTCTime finished started)

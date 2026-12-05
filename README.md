@@ -34,8 +34,12 @@ frontend (Chart.js) over a JSON API.
   the language of the report and of the advice screens); saved to the DB and
   browsable. Each run is given the
   previous advice and reports what changed since, and the report is headed by
-  its period's average scores against the previous one's. Can also run on a
-  schedule from cron (see Scheduled Advice)
+  its period's average scores against the previous one's. The data also carries
+  the 28-day baseline before the period, the last three months' monthly means
+  and the early warnings, so the report can say what is unusual for you.
+  Follow-up questions can be asked under a report (current or saved); the
+  answers are saved with it. Can also run on a schedule from cron (see
+  Scheduled Advice)
 - **Password protection** — session-based, password stored as a bcrypt hash in
   `APP_PASSWORD`
 - Fully local: no external services beyond the Oura API and Claude CLI
@@ -229,6 +233,11 @@ night is included. For Monday, Wednesday and Friday:
 0 11,17,23 * * * /home/YOUR_USER/work/oura-dashboard-hs/run_daily_sync.sh
 30 11 * * 1,3,5  /home/YOUR_USER/work/oura-dashboard-hs/run_advice.sh
 ```
+
+A failed run only leaves a log line, so the dashboard warns under the header
+when the latest advice is more than 4 days old (`ADVICE_STALE_DAYS` in
+`static/helpers.js`, sized for this schedule's weekend gap). With no advice
+saved at all it stays quiet.
 
 Scheduled reports are written in `ADVICE_LANGUAGE` (`ja`, the default, or
 `en`), set in `.env` or the environment. The same setting is the fallback for
