@@ -1,5 +1,6 @@
 import { mainPeriod } from "../helpers.js";
-import { makeChart, TIME_SCALE, TIME_SCALE_MINUTE, SERIES_BLUE, SERIES_ORANGE, groupByDay } from "./common.js";
+import { makeChart, TIME_SCALE, TIME_SCALE_MINUTE, SERIES_BLUE, SERIES_ORANGE, SERIES_AQUA,
+         groupByDay } from "./common.js";
 import { averageDataset, averageLegend } from "./baseline.js";
 
 // --- Nightly vitals ---
@@ -81,32 +82,67 @@ export function renderNightlyVitals(periods, historyRows, state) {
 
 // --- Other vitals ---
 
+const SPO2_COLOR = "#38bdf8";
+const BDI_COLOR = SERIES_ORANGE;
+
+export function spo2Average(r) {
+  const v = r.spo2_percentage;
+  return (typeof v === "object" && v !== null ? v.average : v) ?? r.score ?? null;
+}
+
+// The breathing disturbance index (events per hour of sleep) is drawn as bars
+// on an axis of its own, under the SpO2 line it often moves against.
 export function renderSpo2(spo2, state) {
-  const spo2Scores = spo2.map((r) => {
-    let v = r.spo2_percentage;
-    if (typeof v === "object" && v !== null) v = v.average;
-    return { x: r.day, y: v ?? r.score ?? null };
-  });
   makeChart("chart-spo2", state.charts, {
-    type: "line",
+    type: "bar",
     data: {
-      datasets: [{
-        label: "SpO2 (%)",
-        data: spo2Scores,
-        borderColor: "#38bdf8",
-        backgroundColor: "#38bdf822",
-        tension: 0.3,
-        spanGaps: true,
-        pointRadius: 3,
-      }],
+      datasets: [
+        {
+          type: "line",
+          label: "SpO2 (%)",
+          data: spo2.map((r) => ({ x: r.day, y: spo2Average(r) })),
+          yAxisID: "y",
+          borderColor: SPO2_COLOR,
+          backgroundColor: SPO2_COLOR + "22",
+          tension: 0.3,
+          spanGaps: true,
+          pointRadius: 3,
+          order: 0,
+        },
+        {
+          label: "Breathing disturbance index",
+          data: spo2.map((r) => ({ x: r.day, y: r.breathing_disturbance_index ?? null })),
+          yAxisID: "yBdi",
+          backgroundColor: BDI_COLOR + "66",
+          borderColor: BDI_COLOR,
+          borderWidth: 0,
+          order: 1,
+        },
+      ],
     },
     options: {
       responsive: true,
+      interaction: { mode: "index", intersect: false },
       scales: {
         x: TIME_SCALE,
-        y: { min: 90, max: 100, grid: { color: "#2a2d3a" } },
+        y: { min: 90, max: 100, grid: { color: "#2a2d3a" }, title: { display: true, text: "SpO2 (%)" } },
+        yBdi: {
+          position: "right",
+          min: 0,
+          suggestedMax: 15,
+          grid: { drawOnChartArea: false },
+          title: { display: true, text: "BDI (/h)" },
+        },
       },
-      plugins: { legend: { display: false } },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            label: (ctx) => ctx.parsed.y == null ? `${ctx.dataset.label}: —`
+              : ctx.dataset.yAxisID === "yBdi" ? `BDI: ${ctx.parsed.y} /h`
+              : `SpO2: ${ctx.parsed.y.toFixed(1)} %`,
+          },
+        },
+      },
     },
   });
 }
@@ -168,32 +204,66 @@ export function renderHeartRate(hrData, state) {
   });
 }
 
+// Each contributor is a 0-100 score of its own; stacking them shows which one
+// carried or dragged the day, with the level Oura derived from them on top.
+export const RESILIENCE_CONTRIBUTORS = [
+  { key: "sleep_recovery", label: "Sleep recovery", color: SERIES_BLUE },
+  { key: "daytime_recovery", label: "Daytime recovery", color: SERIES_AQUA },
+  { key: "stress", label: "Stress", color: SERIES_ORANGE },
+];
+const RESILIENCE_LABELS = { 1: "limited", 2: "adequate", 3: "solid", 4: "strong", 5: "exceptional" };
+const LEVEL_COLOR = "#a78bfa";
+
 export function renderResilience(resilience, state) {
-  const RESILIENCE_LABELS = { 1: "limited", 2: "adequate", 3: "solid", 4: "strong", 5: "exceptional" };
   makeChart("chart-resilience", state.charts, {
-    type: "line",
+    type: "bar",
     data: {
-      datasets: [{
-        label: "Resilience",
-        data: resilience.map((r) => ({ x: r.day, y: r.score ?? null })),
-        borderColor: "#a78bfa",
-        backgroundColor: "#a78bfa22",
-        tension: 0.3,
-        spanGaps: true,
-        pointRadius: 4,
-      }],
+      datasets: [
+        {
+          type: "line",
+          label: "Level",
+          data: resilience.map((r) => ({ x: r.day, y: r.score ?? null })),
+          yAxisID: "yLevel",
+          borderColor: LEVEL_COLOR,
+          backgroundColor: LEVEL_COLOR,
+          stepped: "middle",
+          spanGaps: true,
+          pointRadius: 2,
+          order: 0,
+        },
+        ...RESILIENCE_CONTRIBUTORS.map(({ key, label, color }) => ({
+          label,
+          data: resilience.map((r) => ({ x: r.day, y: r.contributors?.[key] ?? null })),
+          yAxisID: "y",
+          stack: "contributors",
+          backgroundColor: color + "99",
+          borderWidth: 0,
+          order: 1,
+        })),
+      ],
     },
     options: {
       responsive: true,
+      interaction: { mode: "index", intersect: false },
       scales: {
-        x: TIME_SCALE,
-        y: {
+        x: { ...TIME_SCALE, stacked: true },
+        y: { stacked: true, min: 0, grid: { color: "#2a2d3a" }, title: { display: true, text: "Contributors" } },
+        yLevel: {
+          position: "right",
           min: 0, max: 6,
-          grid: { color: "#2a2d3a" },
+          grid: { drawOnChartArea: false },
           ticks: { stepSize: 1, callback: (v) => RESILIENCE_LABELS[v] || "" },
         },
       },
-      plugins: { legend: { display: false } },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            label: (ctx) => ctx.parsed.y == null ? `${ctx.dataset.label}: —`
+              : ctx.dataset.yAxisID === "yLevel" ? `Level: ${RESILIENCE_LABELS[ctx.parsed.y] ?? ctx.parsed.y}`
+              : `${ctx.dataset.label}: ${Math.round(ctx.parsed.y)}`,
+          },
+        },
+      },
     },
   });
 }

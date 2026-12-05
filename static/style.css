@@ -168,11 +168,9 @@ header h1 { font-size: 20px; font-weight: 700; flex: 1; }
    here. Phones get taller boxes: they are short on width, not on scroll. */
 .chart-box { position: relative; height: 220px; }
 .chart-box.tall { height: 280px; }
-.chart-box.short { height: 120px; }
 @media (max-width: 700px) {
   .chart-box { height: 280px; }
   .chart-box.tall { height: 340px; }
-  .chart-box.short { height: 140px; }
 }
 
 /* Full-screen chart (main.js "Chart full screen") */
