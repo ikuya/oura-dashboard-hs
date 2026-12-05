@@ -15,7 +15,7 @@ import Database.Persist.Sql (runSqlPool)
 import Control.Concurrent  (forkIO)
 import Network.HTTP.Types (status202, status400, status404, status502)
 
-import DateText        (DateRange (..), parseDayText, todayUtc)
+import DateText        (DateRange (..), parseDayText, todayIn)
 import Handler.Common  (jsonBodyOrEmpty)
 import Json            (jsonLookup, jsonText)
 import Language        (Language, parseLanguage)
@@ -29,7 +29,7 @@ import Advice (JobStatus (..), AdviceJob (..), adviceErrorCode,
 postAdviceR :: Handler Value
 postAdviceR = do
     lang <- requestLang =<< jsonBodyOrEmpty
-    today <- todayUtc
+    today <- todayIn =<< getsYesod (appTimeZone . appSettings)
     now <- Db.nowIso
     (healthData, previous) <- runDB $
         (,) <$> Advice.buildHealthPayload today <*> Db.getAdviceBefore now
@@ -123,7 +123,8 @@ adviceJobStatus jid = do
 -- GET /api/advice/history
 adviceHistoryList :: Handler Value
 adviceHistoryList = do
-    dates <- runDB Db.getAdviceDates
+    zone <- getsYesod (appTimeZone . appSettings)
+    dates <- runDB (Db.getAdviceDates zone)
     returnJson dates
 
 -- GET /api/advice/history/<date>[?at=<saved_at>] — the entry saved at @at@,
@@ -134,7 +135,8 @@ getAdviceEntryR raw = do
                     (A.object ["error" A..= ("Invalid date format" :: Text)]))
                  return
                  (parseDayText raw)
-    entries <- runDB $ Db.getAdviceForDate day
+    zone <- getsYesod (appTimeZone . appSettings)
+    entries <- runDB $ Db.getAdviceForDate zone day
     mat <- lookupGetParam "at"
     let pick = maybe lastMay (\at -> find ((== at) . Db.savedAdviceAt)) mat
     case pick entries of

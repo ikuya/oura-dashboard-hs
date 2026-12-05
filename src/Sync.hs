@@ -20,6 +20,7 @@ module Sync
     , syncSleepPeriods
     , syncEvents
     , backfillRanges
+    , fileHeartrateInZone
     , runSync
     , SyncResult (..)
     ) where
@@ -34,7 +35,8 @@ import Control.Monad.Logger       (MonadLogger, logError, logInfo)
 import Data.Time.Clock            (diffUTCTime)
 import Database.Persist.Sql       (SqlBackend, rawSql, Single (..), toPersistValue)
 
-import DateText                   (DateRange (..), DayText (..), addDaysT,
+import DateText                   (DateRange (..), DayText (..), Zone, zoneName,
+                                   addDaysT,
                                    formatDay, parseDay)
 import Db
 import Json                       (jsonDouble, jsonInt, jsonLookup, jsonText)
@@ -247,17 +249,29 @@ rangeResult :: Either Text Int -> RangeResult
 rangeResult (Left err)   = (0, Just err)
 rangeResult (Right rows) = (rows, Nothing)
 
+-- | Make sure the stored heart rate is filed in the zone's days before
+-- anything writes more ('Db.retagHeartrateDays'), logging when it had to
+-- re-file. Every entry point that syncs runs it right after the migrations.
+fileHeartrateInZone
+    :: (MonadIO m, MonadLogger m) => Zone -> ReaderT SqlBackend m ()
+fileHeartrateInZone zone = do
+    refiled <- retagHeartrateDays zone
+    forM_ refiled $ \n ->
+        $logInfo ("filed heart rate under " <> zoneName zone <> " days: "
+                  <> tshow n <> " rows changed")
+
 -- | Run incremental sync for all (or specified) metrics.
 runSync
     :: (MonadUnliftIO m, MonadLogger m)
-    => DayText                -- ^ today
+    => Zone                   -- ^ the zone heart rate days are filed in
+    -> DayText                -- ^ today
     -> OuraClient
     -> Maybe DayText          -- ^ requested_start
     -> Maybe DayText          -- ^ requested_end
     -> Maybe [Metric]         -- ^ metrics (Nothing = every sync target)
     -> Int                    -- ^ backfill_days
     -> ReaderT SqlBackend m SyncResult
-runSync today client requestedStart requestedEnd mmetrics backfillDays = do
+runSync zone today client requestedStart requestedEnd mmetrics backfillDays = do
     let end = fromMaybe today requestedEnd
         targets = fromMaybe syncTargets mmetrics
     $logInfo ("sync start: through " <> unDayText end
@@ -331,7 +345,7 @@ runSync today client requestedStart requestedEnd mmetrics backfillDays = do
             r <- tryOura HeartrateSeries $ do
                 recs <- liftIO $ Oura.getHeartrate client
                             (DateRange windowStart windowEnd)
-                rows <- upsertHeartrateBatch (map toHrPair recs)
+                rows <- upsertHeartrateBatch zone (map toHrPair recs)
                 updateSyncLog HeartrateSeries fetchEnd
                 return rows
             case r of

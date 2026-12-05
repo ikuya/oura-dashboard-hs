@@ -13,8 +13,14 @@ module DateText
     , parseDay
     , formatDay
     , addDaysT
+    , Zone
+    , zoneName
+    , zoneTZ
+    , parseZone
+    , dayIn
     , todayIn
-    , todayUtc
+    , dayStartUtc
+    , parseInstant
     ) where
 
 import ClassyPrelude
@@ -22,8 +28,11 @@ import Data.Aeson          (ToJSON)
 import Data.Char           (isDigit)
 import qualified Data.Text as T
 import Data.Time.Calendar  (addDays)
-import Data.Time.LocalTime (TimeZone, localDay, utc, utcToZonedTime,
-                            zonedTimeToLocalTime)
+import Data.Time.Format.ISO8601 (iso8601ParseM)
+import Data.Time.LocalTime (LocalTime (..), ZonedTime, localDay, midnight,
+                            localTimeToUTC, utc, zonedTimeToUTC)
+import Data.Time.Zones     (TZ, localTimeToUTCTZ, utcToLocalTimeTZ)
+import Data.Time.Zones.All (tzByName)
 import Database.Persist.Sql (PersistField, PersistFieldSql)
 
 -- | A calendar day as the @YYYY-MM-DD@ string the DB and both APIs speak.
@@ -77,11 +86,47 @@ formatDay = DayText . pack . formatTime defaultTimeLocale dayFormat
 addDaysT :: Integer -> DayText -> DayText
 addDaysT n = formatDay . addDays n . parseDay
 
--- | The current date in the given time zone.
-todayIn :: MonadIO m => TimeZone -> m DayText
-todayIn tz =
-    formatDay . localDay . zonedTimeToLocalTime . utcToZonedTime tz
-        <$> liftIO getCurrentTime
+-- | The time zone the app's days are counted in: the @TIMEZONE@ setting, an
+-- IANA name such as @Asia/Tokyo@. It decides what "today" is for the web and
+-- the cron jobs alike, which day a heart rate sample belongs to, and which day
+-- an advice was saved on. The zone data is compiled in (the @tz@ package), so
+-- daylight saving time is followed without reading the system's zoneinfo.
+data Zone = Zone
+    { zoneName :: Text
+    -- ^ The IANA name, as configured.
+    , zoneTZ   :: TZ
+    }
 
-todayUtc :: MonadIO m => m DayText
-todayUtc = todayIn utc
+instance Eq Zone where
+    a == b = zoneName a == zoneName b
+
+instance Show Zone where
+    show = unpack . zoneName
+
+-- | Look up an IANA zone name; 'Nothing' for a name the zone data lacks.
+parseZone :: Text -> Maybe Zone
+parseZone name = Zone name <$> tzByName (encodeUtf8 name)
+
+-- | The day an instant falls on in the zone.
+dayIn :: Zone -> UTCTime -> DayText
+dayIn zone = formatDay . localDay . utcToLocalTimeTZ (zoneTZ zone)
+
+-- | The current date in the zone.
+todayIn :: MonadIO m => Zone -> m DayText
+todayIn zone = dayIn zone <$> liftIO getCurrentTime
+
+-- | The instant a day starts in the zone; the next day's start ends it.
+dayStartUtc :: Zone -> DayText -> UTCTime
+dayStartUtc zone day =
+    localTimeToUTCTZ (zoneTZ zone) (LocalTime (parseDay day) midnight)
+
+-- | An ISO 8601 timestamp as the instant it names. The offset may be @Z@ or
+-- @+09:00@; one without an offset is read as UTC, as the Oura API reads its
+-- own datetime parameters.
+parseInstant :: Text -> Maybe UTCTime
+parseInstant t =
+    asum [ iso8601ParseM s
+         , zonedTimeToUTC <$> (iso8601ParseM s :: Maybe ZonedTime)
+         , localTimeToUTC utc <$> iso8601ParseM s ]
+  where
+    s = unpack t

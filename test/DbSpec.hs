@@ -9,7 +9,8 @@ module DbSpec (spec) where
 import ClassyPrelude
 import Test.Hspec
 import Database.Persist.Sqlite (runSqlite, runMigrationSilent)
-import Database.Persist.Sql    (SqlPersistT, rawExecute, toPersistValue)
+import Database.Persist.Sql    (Single (..), SqlPersistT, rawExecute, rawSql,
+                                toPersistValue)
 import qualified Data.Aeson as A
 import Data.Aeson ((.=))
 import qualified Data.Aeson.Key as K
@@ -20,6 +21,7 @@ import DateText
 import Metric
 import Model (migrateAll)
 import Db
+import Zones (newYork, tokyo, utcZone)
 
 -- | Run a DB action against a fresh in-memory database with the schema
 -- migrated. Each call gets an isolated database.
@@ -102,7 +104,7 @@ spec = do
     describe "upsert_heartrate_batch / get_heartrate" $ do
         it "inserts records" $ do
             (count, rows) <- runMem $ do
-                c <- upsertHeartrateBatch
+                c <- upsertHeartrateBatch utcZone
                     [("2024-01-01T00:00:00", Just 60), ("2024-01-01T00:01:00", Just 62)]
                 rs <- getHeartrate (DateRange "2024-01-01" "2024-01-01")
                 return (c, rs)
@@ -111,25 +113,69 @@ spec = do
 
         it "ignores duplicate timestamps" $ do
             rows <- runMem $ do
-                _ <- upsertHeartrateBatch [("2024-01-01T00:00:00", Just 60)]
-                _ <- upsertHeartrateBatch [("2024-01-01T00:00:00", Just 60)]
+                _ <- upsertHeartrateBatch utcZone [("2024-01-01T00:00:00", Just 60)]
+                _ <- upsertHeartrateBatch utcZone [("2024-01-01T00:00:00", Just 60)]
                 getHeartrate (DateRange "2024-01-01" "2024-01-01")
             length rows `shouldBe` 1
 
         it "skips invalid records" $ do
-            count <- runMem $ upsertHeartrateBatch
+            count <- runMem $ upsertHeartrateBatch utcZone
                 [("", Just 60), ("2024-01-01T01:00:00", Nothing), ("2024-01-01T02:00:00", Just 65)]
             count `shouldBe` 1
 
         it "respects the date range" $ do
             rows <- runMem $ do
-                _ <- upsertHeartrateBatch
+                _ <- upsertHeartrateBatch utcZone
                     [ ("2024-01-01T12:00:00", Just 60)
                     , ("2024-01-05T12:00:00", Just 65)
                     , ("2024-01-10T12:00:00", Just 70) ]
                 getHeartrate (DateRange "2024-01-03" "2024-01-07")
             length rows `shouldBe` 1
             field "bpm" (headEx rows) `shouldBe` Just (A.Number 65)
+
+    describe "heart rate days in a zone" $ do
+        it "files a sample under its day in the zone" $ do
+            (day13, day14) <- runMem $ do
+                _ <- upsertHeartrateBatch tokyo
+                    [ ("2024-01-13T14:59:00.000Z", Just 60)  -- 23:59 JST
+                    , ("2024-01-13T15:00:00.000Z", Just 62) ] -- 00:00 JST
+                (,) <$> getHeartrate (DateRange "2024-01-13" "2024-01-13")
+                    <*> getHeartrate (DateRange "2024-01-14" "2024-01-14")
+            map (field "bpm") day13 `shouldBe` [Just (A.Number 60)]
+            map (field "bpm") day14 `shouldBe` [Just (A.Number 62)]
+
+        it "re-files rows filed by their UTC date" $ do
+            (refiled, days) <- runMem $ do
+                -- How rows were filed before the zone setting.
+                _ <- upsertHeartrateBatch utcZone
+                    [ ("2024-01-13T14:59:00.000Z", Just 60)
+                    , ("2024-01-13T15:00:00.000Z", Just 62) ]
+                n <- retagHeartrateDays tokyo
+                (,) n <$> heartrateDays
+            refiled `shouldBe` Just 1
+            days `shouldBe` [ ("2024-01-13T14:59:00.000Z", "2024-01-13")
+                            , ("2024-01-13T15:00:00.000Z", "2024-01-14") ]
+
+        it "does nothing once the rows are filed in the zone" $ do
+            again <- runMem $ do
+                _ <- retagHeartrateDays tokyo
+                _ <- upsertHeartrateBatch tokyo [("2024-01-13T15:00:00.000Z", Just 62)]
+                retagHeartrateDays tokyo
+            again `shouldBe` Nothing
+
+        it "re-files across daylight saving time when the zone changes" $ do
+            days <- runMem $ do
+                _ <- retagHeartrateDays tokyo
+                _ <- upsertHeartrateBatch tokyo
+                    [ ("2024-03-10T04:30:00.000Z", Just 60)  -- 23:30 EST, 3/9
+                    , ("2024-03-10T08:30:00.000Z", Just 61)  -- 04:30 EDT, 3/10
+                    , ("2024-07-01T03:30:00.000Z", Just 62)  -- 23:30 EDT, 6/30
+                    , ("2024-11-03T04:30:00.000Z", Just 63)  -- 00:30 EDT, 11/3
+                    , ("2024-11-04T04:30:00.000Z", Just 64) ] -- 23:30 EST, 11/3
+                _ <- retagHeartrateDays newYork
+                heartrateDays
+            map snd days `shouldBe`
+                ["2024-03-09", "2024-03-10", "2024-06-30", "2024-11-03", "2024-11-03"]
 
     describe "sync_log" $ do
         it "updates and gets last synced day" $ do
@@ -154,10 +200,10 @@ spec = do
             entry <- runMem $ do
                 _ <- saveAdvice "2024-01-01" "2024-01-14" "健康状態は良好です。"
                 -- saved_at uses today's date; fetch dates then look up.
-                dates <- getAdviceDates
+                dates <- getAdviceDates utcZone
                 case dates of
                     (d : _) -> case field "day" d of
-                        Just (A.String day) -> getAdviceForDate (DayText day)
+                        Just (A.String day) -> getAdviceForDate utcZone (DayText day)
                         _ -> return []
                     _ -> return []
             map savedAdviceContent entry `shouldBe` ["健康状態は良好です。"]
@@ -178,7 +224,7 @@ spec = do
             b `shouldBe` []
 
         it "returns nothing when missing" $ do
-            entry <- runMem $ getAdviceForDate "2024-01-01"
+            entry <- runMem $ getAdviceForDate utcZone "2024-01-01"
             entry `shouldBe` []
 
         it "keeps every advice saved on a day, oldest first" $ do
@@ -186,7 +232,7 @@ spec = do
                 insertAdviceRaw "2024-01-14T12:00:00+00:00" "2024-01-01" "2024-01-14" "advice B"
                 insertAdviceRaw "2024-01-14T10:00:00+00:00" "2024-01-01" "2024-01-14" "advice A"
                 insertAdviceRaw "2024-01-15T10:00:00+00:00" "2024-01-02" "2024-01-15" "advice C"
-                getAdviceForDate "2024-01-14"
+                getAdviceForDate utcZone "2024-01-14"
             map savedAdviceContent entries `shouldBe` ["advice A", "advice B"]
 
         it "groups dates by day" $ do
@@ -194,10 +240,22 @@ spec = do
                 insertAdviceRaw "2024-01-14T10:00:00+00:00" "2024-01-01" "2024-01-14" "advice A"
                 insertAdviceRaw "2024-01-14T12:00:00+00:00" "2024-01-01" "2024-01-14" "advice B"
                 insertAdviceRaw "2024-01-20T10:00:00+00:00" "2024-01-07" "2024-01-20" "advice C"
-                getAdviceDates
+                getAdviceDates utcZone
             length dates `shouldBe` 2
             (field "day" =<< headMay dates) `shouldBe` Just (A.String "2024-01-14")
             (field "day" =<< headMay (drop 1 dates)) `shouldBe` Just (A.String "2024-01-20")
+
+        it "counts a day in the zone" $ do
+            (dates, entries) <- runMem $ do
+                insertAdviceRaw "2024-01-13T14:00:00.000000+00:00" "2024-01-01" "2024-01-13" "23:00 JST"
+                insertAdviceRaw "2024-01-13T16:00:00.000000+00:00" "2024-01-01" "2024-01-14" "01:00 JST"
+                insertAdviceRaw "2024-01-14T14:00:00.000000+00:00" "2024-01-01" "2024-01-14" "23:00 JST, a day on"
+                (,) <$> getAdviceDates tokyo <*> getAdviceForDate tokyo "2024-01-14"
+            mapMaybe (field "day") dates `shouldBe` [A.String "2024-01-13", A.String "2024-01-14"]
+            mapMaybe (field "saved_at") dates `shouldBe`
+                [ A.String "2024-01-13T14:00:00.000000+00:00"
+                , A.String "2024-01-14T14:00:00.000000+00:00" ]
+            map savedAdviceContent entries `shouldBe` ["01:00 JST", "23:00 JST, a day on"]
 
         it "finds the latest advice saved before a time" $ do
             (before, between, first) <- runMem $ do
@@ -400,3 +458,9 @@ insertAdviceRaw savedAt ps pe content =
         "INSERT INTO advice_history (saved_at, period_start, period_end, content) VALUES (?, ?, ?, ?)"
         [ toPersistValue savedAt, toPersistValue ps
         , toPersistValue pe, toPersistValue content ]
+
+-- | Every heart rate row's timestamp and the day it is filed under.
+heartrateDays :: (MonadIO m) => SqlPersistT m [(Text, Text)]
+heartrateDays = do
+    rows <- rawSql "SELECT timestamp, day FROM heartrate ORDER BY timestamp" []
+    return [ (ts, day) | (Single ts, Single day) <- rows ]

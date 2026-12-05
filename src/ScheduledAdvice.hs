@@ -16,7 +16,6 @@ import ClassyPrelude
 import Control.Monad.Logger        (LoggingT, logError, logInfo)
 import Database.Persist.Sqlite     (createSqlitePool, runSqlPool, runMigrationSilent, sqlDatabase, sqlPoolSize)
 import Data.Time.Clock            (diffUTCTime)
-import Data.Time.LocalTime        (hoursToTimeZone)
 import GHC.IO.Encoding            (setFileSystemEncoding, setForeignEncoding,
                                    setLocaleEncoding, utf8)
 import System.Exit                (exitWith, ExitCode (..))
@@ -30,7 +29,7 @@ import Db          (getAdviceBefore, nowIso, saveAdvice)
 import Logging     (newAppLoggerSet, runLog)
 import Model       (migrateAll)
 import Settings    (AppSettings, appAdviceLang, appDatabaseConf, appLogFile,
-                    appShouldLogAll)
+                    appShouldLogAll, appTimeZone)
 
 scheduledAdviceMain :: IO ()
 scheduledAdviceMain = do
@@ -47,8 +46,9 @@ scheduledAdviceMain = do
 
 scheduledAdvice :: AppSettings -> LoggingT IO ExitCode
 scheduledAdvice settings = do
-    -- JST like DailySync, so the window ends on the day the sync just filled.
-    today <- todayIn (hoursToTimeZone 9)
+    -- In the zone like DailySync, so the window ends on the day the sync just
+    -- filled.
+    today <- todayIn (appTimeZone settings)
     let DateRange start _ = advicePeriod today
     $logInfo $ "starting scheduled advice for " <> unDayText start <> ".." <> unDayText today
     pool <- createSqlitePool

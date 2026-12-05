@@ -54,6 +54,7 @@ import Handler.Home
 import Handler.Api
 import Handler.Auth
 import Handler.Advice
+import qualified Sync
 
 -- This line actually creates our YesodDispatch instance. It is the second half
 -- of the call to mkYesodData which occurs in Foundation.hs. Please see the
@@ -119,8 +120,12 @@ makeFoundation appSettings = do
         (sqlDatabase $ appDatabaseConf appSettings)
         (sqlPoolSize $ appDatabaseConf appSettings)
 
-    -- Perform database migration using our application's logging settings.
-    runLoggingT (runSqlPool (runMigration migrateAll) pool) logFunc
+    -- Perform database migration using our application's logging settings,
+    -- then file the heart rate in the configured zone's days.
+    runLoggingT (runSqlPool (do runMigration migrateAll
+                                Sync.fileHeartrateInZone (appTimeZone appSettings))
+                            pool)
+                logFunc
 
     -- Return the foundation
     return $ mkFoundation pool

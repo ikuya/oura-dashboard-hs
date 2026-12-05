@@ -13,7 +13,7 @@ module Oura
     ( OuraClient (..)
     , OuraError (..)
     , realClient
-    , dateToDatetime
+    , dayBoundary
     ) where
 
 import ClassyPrelude
@@ -22,7 +22,9 @@ import Control.Monad.Logger        (LogLevel (..))
 import Network.HTTP.Simple
 import Network.HTTP.Client         (responseTimeoutMicro)
 
-import DateText                    (DateRange (..), DayText (..), addDaysT)
+import Data.Time.Clock             (addUTCTime)
+import DateText                    (DateRange (..), DayText (..), Zone, addDaysT,
+                                    dayStartUtc)
 import Json                        (jsonArray, jsonText, jsonLookup)
 import Logging                     (AppLog (..))
 import Metric                      (EventKind (..))
@@ -63,8 +65,8 @@ apiTimeoutMicros = 15 * 1000000
 
 -- | Build the real client bound to a bearer token. Fetches run in plain IO,
 -- so the log destination is passed in rather than looked up.
-realClient :: AppLog -> Text -> OuraClient
-realClient appLog token = OuraClient
+realClient :: AppLog -> Zone -> Text -> OuraClient
+realClient appLog zone token = OuraClient
     { getDailySleep             = getDated "/v2/usercollection/daily_sleep"
     , getDailyReadiness         = getDated "/v2/usercollection/daily_readiness"
     , getDailyActivity          = getDated "/v2/usercollection/daily_activity"
@@ -81,8 +83,8 @@ realClient appLog token = OuraClient
         , ("end_date",   unDayText (addDaysT 1 (rangeEnd range))) ]
     , getHeartrate              = \range -> getPaged
         "/v2/usercollection/heartrate"
-        [ ("start_datetime", dateToDatetime (rangeStart range) False)
-        , ("end_datetime",   dateToDatetime (rangeEnd range) True) ]
+        [ ("start_datetime", dayBoundary zone (rangeStart range) False)
+        , ("end_datetime",   dayBoundary zone (rangeEnd range) True) ]
     }
   where
     eventPath = \case
@@ -144,8 +146,13 @@ realClient appLog token = OuraClient
                   else base
         in OuraError (Just status) msg
 
--- | A day as the API's datetime parameter: its start, or its end when
--- @endOfDay@.
-dateToDatetime :: DayText -> Bool -> Text
-dateToDatetime (DayText dateStr) endOfDay =
-    dateStr <> "T" <> (if endOfDay then "23:59:59" else "00:00:00")
+-- | A day in the zone as the API's datetime parameter, in UTC: its first
+-- second, or its last when @endOfDay@. Heart rate days are filed in the zone
+-- (see 'Db.heartrateDay'), so this is the stretch of samples a day holds.
+dayBoundary :: Zone -> DayText -> Bool -> Text
+dayBoundary zone day endOfDay =
+    pack (formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%SZ" instant)
+  where
+    instant
+        | endOfDay  = addUTCTime (-1) (dayStartUtc zone (addDaysT 1 day))
+        | otherwise = dayStartUtc zone day

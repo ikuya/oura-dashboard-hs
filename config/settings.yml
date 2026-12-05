@@ -65,6 +65,12 @@ backup-keep: "_env:BACKUP_KEEP:14"
 # falls back to this one.
 advice-language: "_env:ADVICE_LANGUAGE:ja"
 
+# The time zone the app's days are counted in, as an IANA name. It decides
+# "today" for the web and the cron jobs, the day each heart rate sample is
+# filed under, and the day an advice counts as saved on. Changing it re-files
+# the stored heart rate samples on the next start (see Db.retagHeartrateDays).
+time-zone: "_env:TIMEZONE:Asia/Tokyo"
+
 # App secrets, sourced from .env (loaded via Configuration.Dotenv at startup).
 # SECRET_KEY is required and validated in makeFoundation; the session cookie
 # key is derived from it (Foundation.sessionKey), so changing it signs everyone out.

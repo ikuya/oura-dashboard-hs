@@ -1,4 +1,4 @@
-import { formatDuration, mainPeriod } from "../helpers.js";
+import { formatDuration, mainPeriod, recordedZone } from "../helpers.js";
 import { makeChart, TIME_SCALE, TIME_SCALE_MINUTE, SERIES_ORANGE, groupByDay } from "./common.js";
 import { SLEEP_DEBT_DAYS, REGULARITY_DAYS, DEFAULT_SLEEP_TARGET_HOURS, SLEEP_TARGET_CHOICES,
          asleepByDay, sleepDebt, clockSpread } from "./sleepdebt.js";
@@ -84,6 +84,9 @@ function overlayAxis(title, points) {
 }
 
 export function renderHypnogram(period, state) {
+  // The axis reads the clock where the night was slept, not the browser's:
+  // after a trip a night abroad keeps the bedtime the scatter shows for it.
+  const x = { ...TIME_SCALE_MINUTE, adapters: { date: { zone: recordedZone(period?.bedtime_start) } } };
   const hrv = seriesPoints(period?.hrv);
   const hr = seriesPoints(period?.heart_rate);
   makeChart("chart-sleep-stages", state.charts, {
@@ -110,7 +113,7 @@ export function renderHypnogram(period, state) {
       responsive: true,
       interaction: { mode: "x", intersect: false },
       scales: {
-        x: TIME_SCALE_MINUTE,
+        x,
         // Ticks have to land on whole phase codes for the callback to name
         // them, so the range is padded outwards rather than set to 0.5..4.5.
         y: {

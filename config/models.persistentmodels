@@ -69,3 +69,11 @@ OuraEvent sql=oura_events
     syncedAt  Text  sql=synced_at
     Primary kind ouraId
     deriving Show
+
+-- Small facts about the stored data itself, keyed by name. Holds the zone the
+-- heart rate days were filed in (Db.retagHeartrateDays).
+AppMeta sql=app_meta
+    name   Text
+    value  Text
+    Primary name
+    deriving Show

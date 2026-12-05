@@ -12,6 +12,22 @@ export function daysAgoStr(n) {
   return localDateStr(d);
 }
 
+// The UTC offset an ISO timestamp was written with, as a luxon zone such as
+// "UTC-05:00", so a time axis can show the clock where it was recorded. "Z" or
+// no offset at all is UTC.
+export function recordedZone(iso) {
+  const m = /([+-]\d{2}:\d{2})$/.exec(iso ?? "");
+  return m ? `UTC${m[1]}` : "UTC";
+}
+
+// An ISO timestamp's date and clock as written, i.e. where it was recorded,
+// rather than converted to the browser's zone: "2024-11-05T23:06:00-05:00"
+// gives { month: "11", day: "05", hour: "23", minute: "06" }.
+export function recordedClock(iso) {
+  const m = /^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso ?? "");
+  return m ? { month: m[1], day: m[2], hour: m[3], minute: m[4] } : null;
+}
+
 export function scoreColor(v) {
   if (v == null) return "#6b7280";
   if (v >= 80) return "#22c55e";
