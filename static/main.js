@@ -6,6 +6,7 @@ import { renderMonthly } from "./charts/longterm.js";
 import { addDaysStr } from "./charts/common.js";
 import { BASELINE_DAYS, AVERAGE_DAYS } from "./charts/baseline.js";
 import { SLEEP_DEBT_DAYS, REGULARITY_DAYS } from "./charts/sleepdebt.js";
+import { WARNING_BASELINE_DAYS } from "./charts/earlywarning.js";
 import { dailyCsvRows, downloadCsv } from "./export.js";
 import { t, getLang, setLang, LANGS, adviceErrorText, applyStaticTexts } from "./i18n.js";
 
@@ -80,9 +81,11 @@ async function loadData() {
   const { start, end } = state.customRange ?? { start: daysAgoStr(state.days), end: todayStr() };
   // The baselines need history before the range: the card compares the last
   // day with the BASELINE_DAYS before it, the moving average at the range's
-  // first day reaches AVERAGE_DAYS back, and the sleep debt and regularity
-  // windows reach their own length back.
-  const lookback = Math.max(AVERAGE_DAYS, SLEEP_DEBT_DAYS - 1, ...REGULARITY_DAYS.map((n) => n - 1));
+  // first day reaches AVERAGE_DAYS back, the sleep debt and regularity
+  // windows reach their own length back, and the early warning sets each day
+  // against the WARNING_BASELINE_DAYS before it.
+  const lookback = Math.max(AVERAGE_DAYS, SLEEP_DEBT_DAYS - 1, ...REGULARITY_DAYS.map((n) => n - 1),
+                            WARNING_BASELINE_DAYS);
   const historyStart = [addDaysStr(start, -lookback), addDaysStr(end, -(BASELINE_DAYS + 1))].sort()[0];
   const hrStart = state.hrMode === "1d" ? state.hrDate : daysAgoStr(7);
   const hrEnd = state.hrMode === "1d" ? state.hrDate : end;

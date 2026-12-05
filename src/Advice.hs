@@ -56,6 +56,8 @@ import Data.Time.LocalTime        (addLocalTime, zonedTimeToLocalTime,
 
 import DateText                   (DateRange (..), DayText (..), addDaysT)
 import Db
+import EarlyWarning               (Signal (..), allSignals, baselineDays,
+                                   earlyWarnings, signalName, zThreshold)
 import Json                       (jsonDouble, jsonText, jsonLookup)
 import Language                   (Language (..))
 import Metric                     (DailyMetric (..), EventKind (..),
@@ -130,6 +132,7 @@ adviceSystemPrompt lang previous = intercalate "\n" $
     , "`bedtime_start` (into bed), `sleep_onset` (fell asleep) and `bedtime_end` (woke up) are the clock times of that day's main sleep (local time where it was recorded, HH:MM). `naps` is the number of naps and `nap_time_in_bed` their total time in bed, in seconds."
     , "`average_hrv` (mean overnight HRV, ms), `lowest_heart_rate` (bpm), `average_heart_rate` (bpm) and `average_breath` (breaths per minute) are also from that day's main sleep."
     , "`tags` are tags the user added in the Oura app (`tag` is the type code or a free-text name; e.g. `tag_sleep_alcohol` means alcohol), `workouts` are workouts (`minutes` is the duration, `start` the start time) and `sessions` are sessions such as meditation or rest. A tag or workout on day D can affect that night's sleep (the `sleep_periods` and `sleep` of D+1) and the next morning's readiness (the `readiness` of D+1); where one does, point out the link concretely."
+    , "`warnings` lists the days on which two or more of temperature deviation, `average_hrv`, `lowest_heart_rate` and `average_breath` were well outside the user's own range (" <> tshow zThreshold <> " or more standard deviations from the mean of the " <> tshow baselineDays <> " days before, in the unwelcome direction: temperature, heart rate or breathing up, HRV down; `z` keeps its sign). If there are any, mention them in the current state, look at the tags, workouts and sleep on and just before those days for a likely cause, and describe them as the body reading differently from usual, not as an illness."
     ]
     ++ whenPrevious
     [ "After the data, `<previous_advice>` holds the previous advice. Focusing on the days after it was saved, assess from the data how the points and suggestions it made have turned out. Do not repeat a suggestion that shows no improvement in the same words; offer a different angle instead. The previous advice may be written in another language; write in " <> language <> " regardless." ]
@@ -315,8 +318,13 @@ advicePeriod today =
 buildHealthPayload :: (MonadIO m) => DayText -> ReaderT SqlBackend m A.Value
 buildHealthPayload today = do
     let range@(DateRange start _) = advicePeriod today
+        -- The warnings set each day against the baselineDays before it.
+        withBaseline = DateRange (addDaysT (negate baselineDays) start) today
     bulk <- getDailyMetricsBulk dashboardMetrics range
-    sleepPeriods <- getSleepPeriods range
+    temperatures <- getDailyMetrics Temperature withBaseline
+    baselinePeriods <- getSleepPeriods withBaseline
+    let sleepPeriods = filter (maybe False (>= unDayText start) . (jsonText <=< jsonLookup "day"))
+                              baselinePeriods
     events <- forM allEventKinds $ \k ->
         (K.fromText (eventKindName k) A..=) . map (eventSummary k) <$> getEvents k range
     let metricsObj = KM.fromList
@@ -328,7 +336,31 @@ buildHealthPayload today = do
         [ "period"        A..= period
         , "metrics"       A..= A.Object metricsObj
         , "sleep_periods" A..= sleepStageTotals sleepPeriods
+        , "warnings"      A..= earlyWarnings (warningSeries temperatures baselinePeriods)
+                                             (periodDays range)
         ] ++ events
+
+-- | Every day of a range, in order.
+periodDays :: DateRange -> [DayText]
+periodDays (DateRange start end) =
+    takeWhile (<= end) (map (`addDaysT` start) [0 ..])
+
+-- | Each early-warning signal by day: the temperature deviation from the
+-- daily record, and the other three from the night's main sleep period
+-- alone, as the Nightly HRV chart takes them (a nap's are not comparable).
+warningSeries :: [A.Value] -> [A.Value] -> Map Signal (Map DayText Double)
+warningSeries temperatures periods = M.fromList
+    [ (signal, M.fromList (mapMaybe (valueOn signal) rows))
+    | signal <- allSignals
+    , let rows = if signal == TemperatureDeviation then dailyRows else nightRows ]
+  where
+    dailyRows = [ (day, r) | r <- temperatures, Just day <- [dayOf r] ]
+    nightRows =
+        [ (day, main)
+        | (day, rows) <- M.toList (groupInOrder [ (day, r) | r <- periods, Just day <- [dayOf r] ])
+        , Just main <- [mainSleepPeriod rows] ]
+    dayOf r = DayText <$> (jsonText =<< jsonLookup "day" r)
+    valueOn signal (day, r) = (,) day <$> (jsonDouble =<< jsonLookup (signalName signal) r)
 
 -- | Build the prompt string: the system prompt, the JSON code block, and the
 -- previous advice (if any) for the report to follow on from.

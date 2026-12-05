@@ -177,17 +177,29 @@ export function lineDataset(label, records, color, value = (r) => r.score) {
   };
 }
 
-export function addDaysStr(day, n) {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
+export { addDaysStr, rangeDays } from "./days.js";
 
-// Every day from `start` through `end`, inclusive.
-export function rangeDays(start, end) {
-  const days = [];
-  for (let d = start; d <= end; d = addDaysStr(d, 1)) days.push(d);
-  return days;
+// Shades each of `days` (whole days, on a TIME_SCALE x axis) behind the data,
+// for marking the early-warning days. Passed in a chart config's `plugins`.
+export const WARNING_BAND_COLOR = "#eab30826";
+const HALF_DAY_MS = 12 * 3600 * 1000;
+
+export function dayBands(days, color = WARNING_BAND_COLOR) {
+  return {
+    id: "dayBands",
+    beforeDatasetsDraw(chart) {
+      const { ctx, chartArea: area, scales: { x } } = chart;
+      ctx.save();
+      ctx.fillStyle = color;
+      for (const day of days) {
+        const t = Date.parse(`${day}T00:00:00Z`);
+        const left = Math.max(area.left, x.getPixelForValue(t - HALF_DAY_MS));
+        const right = Math.min(area.right, x.getPixelForValue(t + HALF_DAY_MS));
+        if (right > left) ctx.fillRect(left, area.top, right - left, area.bottom - area.top);
+      }
+      ctx.restore();
+    },
+  };
 }
 
 export function valuesByDay(records, value) {

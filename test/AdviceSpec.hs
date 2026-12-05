@@ -16,7 +16,7 @@ import qualified Data.Aeson.KeyMap as KM
 import Advice (AdviceJob (..), JobStatus (..), adviceComparison, extractKeyFields,
                buildAdvicePrompt, buildHealthPayload, jobRetention, pruneJobs)
 import qualified Data.Map.Strict as M
-import Data.Time (addUTCTime)
+import Data.Time (addDays, addUTCTime)
 import DateText (DateRange (..))
 import Language (Language (..), allLanguages)
 import Db (SavedAdvice (..), replaceEvents, upsertDailyMetric, upsertSleepPeriods)
@@ -32,6 +32,16 @@ runMem action = runSqlite ":memory:" $ do
 field :: Text -> A.Value -> Maybe A.Value
 field k (A.Object o) = KM.lookup (K.fromText k) o
 field _ _            = Nothing
+
+-- | A period with the given nightly HRV and lowest heart rate.
+withVitals :: Double -> Double -> A.Value -> A.Value
+withVitals hrv lowest (A.Object o) = A.Object $
+    KM.insert "average_hrv" (A.toJSON hrv) (KM.insert "lowest_heart_rate" (A.toJSON lowest) o)
+withVitals _ _ v = v
+
+arrayOf :: A.Value -> Maybe [A.Value]
+arrayOf (A.Array v) = Just (toList v)
+arrayOf _           = Nothing
 
 -- | A period contributing the given stage durations, in seconds.
 period :: Text -> Text -> Int -> Int -> Int -> Int -> A.Value
@@ -171,6 +181,27 @@ spec = do
                     field "light_sleep_duration" (headEx (toList v))
                         `shouldBe` Just (A.Number 14800)
                 _ -> expectationFailure "sleep_periods is not an array"
+
+        it "lists the early-warning days of the period, from a baseline before it" $ do
+            -- 28 nights of HRV 40/60 and lowest HR 50/54, then a night with
+            -- both well out (z -2 and +2).
+            let night k hrv lowest =
+                    let d = pack (formatTime defaultTimeLocale "%F"
+                                     (addDays (negate k) (fromGregorian 2024 1 10)))
+                    in withVitals hrv lowest (period ("p" <> tshow k) d 3000 14000 7000 3600)
+                nights = night 0 30 56
+                       : [ night k (if even k then 40 else 60) (if even k then 50 else 54) | k <- [1 .. 28] ]
+            payload <- runMem $ do
+                _ <- upsertSleepPeriods nights
+                buildHealthPayload "2024-01-10"
+            case field "warnings" payload of
+                Just (A.Array v) -> do
+                    map (field "day") (toList v) `shouldBe` [Just (A.String "2024-01-10")]
+                    map (field "signal") <$> (arrayOf =<< field "signals" (headEx (toList v)))
+                        `shouldBe` Just [Just (A.String "average_hrv"), Just (A.String "lowest_heart_rate")]
+                _ -> expectationFailure "warnings is not an array"
+            -- The baseline nights before the period stay out of sleep_periods.
+            (length <$> (arrayOf =<< field "sleep_periods" payload)) `shouldBe` Just 14
 
         it "is an empty array before the first sync" $ do
             payload <- runMem $ buildHealthPayload "2024-01-10"
