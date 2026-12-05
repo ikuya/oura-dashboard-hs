@@ -4,6 +4,15 @@
   `{-# LANGUAGE TemplateHaskell #-}` が必要。無いと `$` 演算子として解釈され、原因の分かりにくいパースエラーになる
 - `ClassyPrelude` は `stderr`/`formatTime` 等を再エクスポートする一方 `unsafePerformIO` は
   しない。追加した import が "redundant" 警告になったら再エクスポート済みを疑う
+- 利用者は赤緑系の色覚特性（P型/D型）がある。グラフの系列色・背景 tint・スコア色など、
+  色で意味を区別する箇所を追加・変更するときは、赤/緑の対比で区別させない。
+  - 良い / 悪いは `--good`（青 `#5598e7`）/ `--bad`（オレンジ `#e8743b`）、系列は
+    `SERIES_*`（`static/charts/common.js`）など検証済みの色を優先して使う
+  - 新しい色を足すときは、区別すべき色を `node scripts/cvd-check.mjs name=#rrggbbaa ...` に
+    渡し（カード面 `#1a1d27` への alpha 合成と Machado (2009) の P型/D型 シミュレーションを行う。
+    背景 tint なら無着色の `plain=#1a1d27` も含める）、全組の ΔE が 10 以上あることを確認する。
+    確認した旨と値を定義の横にコメントで残す（`SERIES_*` や `--good` のコメントに倣う）
+  - 程度の強い区分には、色に加えてツールチップの文言やパターンなど色以外の手がかりも付ける
 
 ## Build / Test
 
