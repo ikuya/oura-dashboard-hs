@@ -215,13 +215,18 @@ export const RESILIENCE_CONTRIBUTORS = [
   { key: "stress", label: "Stress", color: SERIES_ORANGE },
 ];
 
-// Background tint per level. "solid", the usual level, stays plain so the
-// days above and below it stand out.
+// Background tint per level, diverging around "solid", the usual level, which
+// stays plain so the days above and below it stand out: the --bad orange
+// below it and the --good blue above, deeper the further from solid. On the
+// card surface every pair keeps ΔE >= 11.8 under protan and deutan
+// simulation (scripts/cvd-check.mjs; the red / yellow / green / purple set
+// it replaces fell to 2.1 for limited vs strong under deutan), and the lines
+// over it keep ΔE >= 41.
 const RESILIENCE_LEVEL_TINTS = {
-  limited: { color: "#ef444433", label: "limited" },
-  adequate: { color: "#eab30826", label: "adequate" },
-  strong: { color: "#22c55e2e", label: "strong" },
-  exceptional: { color: "#a78bfa33", label: "exceptional" },
+  limited: { color: "#e8743b59", label: "limited" },
+  adequate: { color: "#e8743b29", label: "adequate" },
+  strong: { color: "#5598e729", label: "strong" },
+  exceptional: { color: "#5598e759", label: "exceptional" },
 };
 
 // Sleep recovery is what the level follows (r = 0.90 over three years of

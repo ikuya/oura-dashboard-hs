@@ -12,9 +12,13 @@ const recoveryMinutes = (r) => (r.recovery_high == null ? null : r.recovery_high
 
 const STRESS_COLOR = "#ef4444";
 // Tints behind the bars for Oura's day_summary; "normal" days stay plain.
+// The --bad orange and --good blue rather than red / green: on the card
+// surface every pair keeps ΔE >= 14.6 under protan and deutan simulation
+// (scripts/cvd-check.mjs; the red / aqua pair it replaces fell to 4.7 for
+// deutan).
 const DAY_SUMMARY_TINTS = {
-  stressful: { color: "#ef444426", label: "stressful" },
-  restored: { color: SERIES_AQUA + "33", label: "restored" },
+  stressful: { color: "#e8743b33", label: "stressful" },
+  restored: { color: "#5598e733", label: "restored" },
 };
 
 // High-stress minutes above the axis and high-recovery minutes below it, on a
