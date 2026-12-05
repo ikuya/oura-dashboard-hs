@@ -1,6 +1,6 @@
 import { mainPeriod } from "../helpers.js";
 import { makeChart, TIME_SCALE, TIME_SCALE_MINUTE, SERIES_BLUE, SERIES_ORANGE, SERIES_AQUA,
-         groupByDay, dayBands } from "./common.js";
+         groupByDay, dayBands, dayTints, renderTintKey } from "./common.js";
 import { averageDataset, averageLegend } from "./baseline.js";
 
 // --- Nightly vitals ---
@@ -207,67 +207,82 @@ export function renderHeartRate(hrData, state) {
   });
 }
 
-// Each contributor is a 0-100 score of its own; stacking them shows which one
-// carried or dragged the day, with the level Oura derived from them on top.
+// Oura's three resilience contributors, each a 0-100 score smoothed over
+// about two weeks. All three go to the CSV export; the chart shows two.
 export const RESILIENCE_CONTRIBUTORS = [
   { key: "sleep_recovery", label: "Sleep recovery", color: SERIES_BLUE },
   { key: "daytime_recovery", label: "Daytime recovery", color: SERIES_AQUA },
   { key: "stress", label: "Stress", color: SERIES_ORANGE },
 ];
-const RESILIENCE_LABELS = { 1: "limited", 2: "adequate", 3: "solid", 4: "strong", 5: "exceptional" };
-const LEVEL_COLOR = "#a78bfa";
 
+// Background tint per level. "solid", the usual level, stays plain so the
+// days above and below it stand out.
+const RESILIENCE_LEVEL_TINTS = {
+  limited: { color: "#ef444433", label: "limited" },
+  adequate: { color: "#eab30826", label: "adequate" },
+  strong: { color: "#22c55e2e", label: "strong" },
+  exceptional: { color: "#a78bfa33", label: "exceptional" },
+};
+
+// Sleep recovery is what the level follows (r = 0.90 over three years of
+// data, against 0.83 for daytime recovery, which moves with it at r = 0.96,
+// and 0.00 for stress), so it is the main line, with the level as the
+// background. Stress runs the other way (it rises with the day's high-stress
+// minutes) and stays as a dashed line for telling a recovery drop from a
+// load rise. Level ranges overlap in sleep recovery, so no threshold lines.
 export function renderResilience(resilience, state) {
+  const contributor = (key) => resilience.map((r) => ({ x: r.day, y: r.contributors?.[key] ?? null }));
+  const levels = new Map(resilience.map((r) => [Date.parse(r.day), r.level]));
+  renderTintKey("resilience-level-note", Object.values(RESILIENCE_LEVEL_TINTS));
+
   makeChart("chart-resilience", state.charts, {
-    type: "bar",
+    type: "line",
     data: {
       datasets: [
         {
-          type: "line",
-          label: "Level",
-          data: resilience.map((r) => ({ x: r.day, y: r.score ?? null })),
-          yAxisID: "yLevel",
-          borderColor: LEVEL_COLOR,
-          backgroundColor: LEVEL_COLOR,
-          stepped: "middle",
+          label: "Sleep recovery",
+          data: contributor("sleep_recovery"),
+          borderColor: SERIES_BLUE,
+          backgroundColor: SERIES_BLUE,
+          borderWidth: 3,
+          pointRadius: 0,
+          tension: 0.3,
           spanGaps: true,
-          pointRadius: 2,
-          order: 0,
         },
-        ...RESILIENCE_CONTRIBUTORS.map(({ key, label, color }) => ({
-          label,
-          data: resilience.map((r) => ({ x: r.day, y: r.contributors?.[key] ?? null })),
-          yAxisID: "y",
-          stack: "contributors",
-          backgroundColor: color + "99",
-          borderWidth: 0,
-          order: 1,
-        })),
+        {
+          label: "Stress load",
+          data: contributor("stress"),
+          borderColor: SERIES_ORANGE,
+          backgroundColor: SERIES_ORANGE,
+          borderWidth: 1.5,
+          borderDash: [5, 4],
+          pointRadius: 0,
+          tension: 0.3,
+          spanGaps: true,
+        },
       ],
     },
     options: {
       responsive: true,
       interaction: { mode: "index", intersect: false },
       scales: {
-        x: { ...TIME_SCALE, stacked: true },
-        y: { stacked: true, min: 0, grid: { color: "#2a2d3a" }, title: { display: true, text: "Contributors" } },
-        yLevel: {
-          position: "right",
-          min: 0, max: 6,
-          grid: { drawOnChartArea: false },
-          ticks: { stepSize: 1, callback: (v) => RESILIENCE_LABELS[v] || "" },
-        },
+        x: TIME_SCALE,
+        y: { grace: "5%", grid: { color: "#2a2d3a" } },
       },
       plugins: {
         tooltip: {
           callbacks: {
-            label: (ctx) => ctx.parsed.y == null ? `${ctx.dataset.label}: —`
-              : ctx.dataset.yAxisID === "yLevel" ? `Level: ${RESILIENCE_LABELS[ctx.parsed.y] ?? ctx.parsed.y}`
-              : `${ctx.dataset.label}: ${Math.round(ctx.parsed.y)}`,
+            label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y == null ? "—" : Math.round(ctx.parsed.y)}`,
+            footer: (items) => {
+              const level = levels.get(items[0]?.parsed?.x);
+              return level ? `Level: ${level}` : "";
+            },
           },
         },
       },
     },
+    plugins: [dayTints(new Map([...levels].flatMap(([ms, level]) =>
+      RESILIENCE_LEVEL_TINTS[level] ? [[ms, RESILIENCE_LEVEL_TINTS[level].color]] : [])))],
   });
 }
 

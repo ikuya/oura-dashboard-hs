@@ -202,6 +202,45 @@ export function dayBands(days, color = WARNING_BAND_COLOR) {
   };
 }
 
+// Paints each day's column of the plot in its own tint, under the data and
+// the grid. `tintByMs` maps a day's x value (ms at UTC midnight) to a CSS
+// color; days it leaves out stay plain.
+export function dayTints(tintByMs) {
+  return {
+    id: "dayTints",
+    beforeDraw(chart) {
+      const { ctx, chartArea, scales: { x } } = chart;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
+      ctx.clip();
+      for (const [ms, color] of tintByMs) {
+        const left = x.getPixelForValue(ms - HALF_DAY_MS);
+        const right = x.getPixelForValue(ms + HALF_DAY_MS);
+        ctx.fillStyle = color;
+        ctx.fillRect(left, chartArea.top, right - left, chartArea.height);
+      }
+      ctx.restore();
+    },
+  };
+}
+
+// Fills the element `id` with a key to the tints: "background:" and a swatch
+// per `{ color, label }`.
+export function renderTintKey(id, tints) {
+  const note = document.getElementById(id);
+  if (!note) return;
+  note.replaceChildren("background:", ...tints.map(({ color, label }) => {
+    const item = document.createElement("span");
+    item.className = "day-summary-key";
+    const swatch = document.createElement("span");
+    swatch.className = "day-summary-swatch";
+    swatch.style.background = color;
+    item.append(swatch, label);
+    return item;
+  }));
+}
+
 export function valuesByDay(records, value) {
   return new Map(records.flatMap((r) => {
     const v = value(r);
