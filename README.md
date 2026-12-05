@@ -357,7 +357,7 @@ sudo logrotate -f /etc/logrotate.d/oura-dashboard   # force a rotation
 
 ```bash
 stack test
-node --test test/js/   # the frontend's pure calculations
+node --test test/js/*.test.mjs   # the frontend's pure calculations
 ```
 
 ## Project layout

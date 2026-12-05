@@ -337,7 +337,7 @@ sudo logrotate -f /etc/logrotate.d/oura-dashboard   # 強制ローテーショ�
 
 ```bash
 stack test
-node --test test/js/   # フロントの純粋な計算
+node --test test/js/*.test.mjs   # フロントの純粋な計算
 ```
 
 ## ディレクトリ構成

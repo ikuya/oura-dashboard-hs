@@ -33,14 +33,22 @@ function windowValues(byDay, lastDay, days) {
   return values;
 }
 
-// Seconds asleep per day, over every period of the day. Days whose periods
-// carry no total_sleep_duration at all are left out rather than counted as 0.
+// Seconds asleep per day, over every period of the day. A day is left out,
+// rather than counted as a short night, when its periods carry no
+// total_sleep_duration at all, or when it holds late naps only: the night was
+// not recorded (the ring was off), so it says nothing about the debt. That is
+// the day mainPeriod() finds no main period for, the same rule the Bedtime /
+// Wake chart uses. A short night Oura typed "sleep" rather than "long_sleep"
+// still counts.
 export function asleepByDay(periods) {
   const byDay = new Map();
+  const hasNight = new Set();
   for (const p of periods) {
+    if (p.type !== "late_nap") hasNight.add(p.day);
     if (p.total_sleep_duration == null) continue;
     byDay.set(p.day, (byDay.get(p.day) ?? 0) + p.total_sleep_duration);
   }
+  for (const day of byDay.keys()) if (!hasNight.has(day)) byDay.delete(day);
   return byDay;
 }
 

@@ -1,4 +1,4 @@
-// Run with: node --test test/js/
+// Run with: node --test test/js/*.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { asleepByDay, sleepDebt, clockSpread } from "../../static/charts/sleepdebt.js";
@@ -17,6 +17,15 @@ test("asleepByDay sums a night and its naps and skips periods without a total", 
     { day: "2026-12-02", total_sleep_duration: null },
   ]);
   assert.deepEqual([...byDay], [["2026-12-01", 6.5 * H]]);
+});
+
+test("asleepByDay leaves out a day with late naps only, but keeps a short night", () => {
+  const byDay = asleepByDay([
+    { day: "2026-12-01", type: "late_nap", total_sleep_duration: 0.5 * H },
+    { day: "2026-12-02", type: "sleep", total_sleep_duration: 2.5 * H },
+    { day: "2026-12-02", type: "late_nap", total_sleep_duration: 0.5 * H },
+  ]);
+  assert.deepEqual([...byDay], [["2026-12-02", 3 * H]]);
 });
 
 test("sleepDebt sums the shortfall only; a long night does not repay", () => {
