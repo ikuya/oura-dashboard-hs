@@ -29,6 +29,7 @@ import Db hiding (getEvents, getHeartrate, getSleepPeriods)
 import qualified Db
 import Oura
 import Sync
+import Zones (newYork, tokyo, utcZone)
 
 runMem action = runSqlite ":memory:" $ do
     _ <- runMigrationSilent migrateAll
@@ -118,6 +119,15 @@ obj = A.object
 
 spec :: Spec
 spec = do
+    describe "dayBoundary" $ do
+        it "asks for a day in the zone, in UTC" $ do
+            dayBoundary tokyo "2024-01-14" False `shouldBe` "2024-01-13T15:00:00Z"
+            dayBoundary tokyo "2024-01-14" True `shouldBe` "2024-01-14T14:59:59Z"
+
+        it "covers the 23 hours of the day DST starts" $ do
+            dayBoundary newYork "2024-03-10" False `shouldBe` "2024-03-10T05:00:00Z"
+            dayBoundary newYork "2024-03-10" True `shouldBe` "2024-03-11T03:59:59Z"
+
     describe "find_missing_range" $ do
         it "no history returns default start" $ do
             r <- runMem $ findMissingRange "2024-01-31" (Daily Sleep) "2024-01-31"
@@ -204,14 +214,14 @@ spec = do
         it "returns a summary" $ do
             result <- runMem $ do
                 ref <- newIORef []
-                runSync "2024-01-31" (stubClient ref [] []) Nothing Nothing Nothing 0
+                runSync utcZone "2024-01-31" (stubClient ref [] []) Nothing Nothing Nothing 0
             -- Both maps present (SyncResult has synced + errors)
             M.null (syncErrors result) `shouldBe` True
 
         it "skips the temperature metric" $ do
             result <- runMem $ do
                 ref <- newIORef []
-                runSync "2024-01-31" (stubClient ref [] []) Nothing Nothing (Just [Daily Temperature, Daily Sleep]) 0
+                runSync utcZone "2024-01-31" (stubClient ref [] []) Nothing Nothing (Just [Daily Temperature, Daily Sleep]) 0
             M.member (Daily Temperature) (syncedCounts result) `shouldBe` False
             M.member (Daily Sleep) (syncedCounts result) `shouldBe` True
 
@@ -219,7 +229,7 @@ spec = do
             calls <- runMem $ do
                 updateSyncLog (Daily Sleep) "2024-01-20"
                 ref <- newIORef []
-                _ <- runSync "2024-01-31" (stubClient ref
+                _ <- runSync utcZone "2024-01-31" (stubClient ref
                         [obj ["day" .= ("2024-01-10" :: Text), "score" .= (80 :: Int)]] [])
                         (Just "2024-01-10") Nothing (Just [Daily Sleep]) 0
                 readIORef ref
@@ -227,14 +237,14 @@ spec = do
 
         it "captures API errors" $ do
             result <- runMem $
-                runSync "2024-01-31" erroringSleepClient Nothing Nothing (Just [Daily Sleep]) 0
+                runSync utcZone "2024-01-31" erroringSleepClient Nothing Nothing (Just [Daily Sleep]) 0
             M.member (Daily Sleep) (syncErrors result) `shouldBe` True
             M.findWithDefault 0 (Daily Sleep) (syncedCounts result) `shouldBe` 0
 
         it "heartrate window capped at 30 days" $ do
             calls <- runMem $ do
                 ref <- newIORef []
-                _ <- runSync "2024-01-31" (stubClient ref [] []) Nothing Nothing (Just [HeartrateSeries]) 0
+                _ <- runSync utcZone "2024-01-31" (stubClient ref [] []) Nothing Nothing (Just [HeartrateSeries]) 0
                 readIORef ref
             forM_ (callsFor "heartrate" calls) $ \(DateRange s e) ->
                 diffDaysT e s `shouldSatisfy` (<= 29)
@@ -242,7 +252,7 @@ spec = do
         it "heartrate loops to cover full range" $ do
             calls <- runMem $ do
                 ref <- newIORef []
-                _ <- runSync "2024-03-31" (stubClient ref [] []) Nothing Nothing (Just [HeartrateSeries]) 0
+                _ <- runSync utcZone "2024-03-31" (stubClient ref [] []) Nothing Nothing (Just [HeartrateSeries]) 0
                 readIORef ref
             let hr = callsFor "heartrate" calls
             length hr `shouldSatisfy` (> 1)
@@ -288,7 +298,7 @@ spec = do
                         upsertDailyMetric Sleep day (Just 80) (obj ["day" .= day])
                 updateSyncLog (Daily Sleep) "2024-01-09"
                 ref <- newIORef []
-                res <- runSync "2024-01-10" (stubClient ref
+                res <- runSync utcZone "2024-01-10" (stubClient ref
                         [ obj ["day" .= ("2024-01-08" :: Text), "score" .= (75 :: Int)]
                         , obj ["day" .= ("2024-01-10" :: Text), "score" .= (80 :: Int)] ] [])
                         Nothing Nothing (Just [Daily Sleep]) 7
@@ -310,7 +320,7 @@ spec = do
                         upsertDailyMetric Sleep day (Just 80) (obj ["day" .= day])
                 updateSyncLog (Daily Sleep) "2024-01-09"
                 ref <- newIORef []
-                _ <- runSync "2024-01-10" (stubClient ref
+                _ <- runSync utcZone "2024-01-10" (stubClient ref
                         [obj ["day" .= ("2024-01-10" :: Text), "score" .= (80 :: Int)]] [])
                         Nothing Nothing (Just [Daily Sleep]) 0
                 readIORef ref
@@ -320,7 +330,7 @@ spec = do
         it "fetches the whole range in one call and writes the rows" $ do
             (calls, result) <- runMem $ do
                 ref <- newIORef []
-                res <- runSync "2024-01-31"
+                res <- runSync utcZone "2024-01-31"
                     (stubClientWithSleep ref [] []
                         [ sleepPeriodRec "a" "2024-01-30"
                         , sleepPeriodRec "b" "2024-01-31" ])
@@ -336,7 +346,7 @@ spec = do
         it "stores several periods for one day" $ do
             rows <- runMem $ do
                 ref <- newIORef []
-                _ <- runSync "2024-01-31"
+                _ <- runSync utcZone "2024-01-31"
                     (stubClientWithSleep ref [] []
                         [ sleepPeriodRec "a" "2024-01-31"
                         , sleepPeriodRec "b" "2024-01-31" ])
@@ -347,14 +357,14 @@ spec = do
         it "updates the sync log" $ do
             lastDay <- runMem $ do
                 ref <- newIORef []
-                _ <- runSync "2024-01-31" (stubClientWithSleep ref [] [] [])
+                _ <- runSync utcZone "2024-01-31" (stubClientWithSleep ref [] [] [])
                         Nothing Nothing (Just [SleepPeriodSeries]) 0
                 getLastSyncedDay SleepPeriodSeries
             lastDay `shouldBe` Just "2024-01-31"
 
         it "captures API errors" $ do
             result <- runMem $
-                runSync "2024-01-31" erroringSleepPeriodClient
+                runSync utcZone "2024-01-31" erroringSleepPeriodClient
                     Nothing Nothing (Just [SleepPeriodSeries]) 0
             M.member SleepPeriodSeries (syncErrors result) `shouldBe` True
             M.findWithDefault 0 SleepPeriodSeries (syncedCounts result)
@@ -365,7 +375,7 @@ spec = do
             ranges `shouldBe` [DateRange "2024-01-04" "2024-01-10"]
 
     describe "sync_events" $ do
-        let syncTags ref tags = runSync "2024-01-31" (eventClient ref [(Tags, tags)])
+        let syncTags ref tags = runSync utcZone "2024-01-31" (eventClient ref [(Tags, tags)])
                                     Nothing Nothing (Just [EventSeries Tags]) 0
             allTags = Db.getEvents Tags (DateRange defaultStart "2024-01-31")
 
@@ -404,7 +414,7 @@ spec = do
         it "reads sessions without their 5-second series" $ do
             rows <- runMem $ do
                 ref <- newIORef []
-                _ <- runSync "2024-01-31"
+                _ <- runSync utcZone "2024-01-31"
                     (eventClient ref [(Sessions, [obj
                         [ "id" .= ("s" :: Text), "day" .= ("2024-01-30" :: Text)
                         , "type" .= ("meditation" :: Text)
@@ -417,7 +427,7 @@ spec = do
         it "is part of a sync with no metric list" $ do
             calls <- runMem $ do
                 ref <- newIORef []
-                _ <- runSync "2024-01-31" (eventClient ref []) Nothing Nothing Nothing 0
+                _ <- runSync utcZone "2024-01-31" (eventClient ref []) Nothing Nothing Nothing 0
                 readIORef ref
             map fst calls `shouldBe` ["tags", "workouts", "sessions"]
 

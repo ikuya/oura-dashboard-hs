@@ -87,6 +87,25 @@ startup):
 APP_PASSWORD='$2y$14$....'
 ```
 
+### Time zone
+
+`TIMEZONE` (an IANA name, default `Asia/Tokyo`) is the zone the app counts its
+days in. It decides "today" for the web and for the cron jobs alike, the day
+each heart rate sample is filed under (so the 1-day heart rate view runs from
+midnight to midnight), and the day an advice counts as saved on in the history.
+Daylight saving time is followed.
+
+The daily scores and sleep periods keep the day Oura gives them, which is the
+date where you were. Sleep times are shown as the clock where you slept, so a
+night abroad still reads 23:06 after you come home. The heart rate chart uses
+the browser's clock, because the heart rate API sends UTC timestamps without
+the offset of where they were recorded.
+
+Set it to where you live and leave it there while travelling. If you do change
+it, the next start of the web server or `oura-daily-sync` re-files the stored
+heart rate under the new zone's days (a few seconds for millions of rows); the
+zone they are filed in is kept in the `app_meta` table.
+
 ## Getting an Oura Access Token
 
 1. Visit https://cloud.ouraring.com/personal-access-tokens (login required)

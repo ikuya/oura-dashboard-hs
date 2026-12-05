@@ -15,26 +15,22 @@ module DailySync (dailySyncMain) where
 import ClassyPrelude
 import Control.Monad.Logger        (LoggingT, logError, logInfo)
 import Database.Persist.Sqlite     (createSqlitePool, runSqlPool, runMigrationSilent, sqlDatabase, sqlPoolSize)
-import Data.Time.LocalTime        (hoursToTimeZone)
 import qualified Data.Map.Strict  as M
 import System.Exit                (exitWith, ExitCode (..))
 import System.Log.FastLogger      (flushLogStr)
 
 import Application (getAppSettings)
 import Backup      (backupDatabase)
-import DateText    (DayText, todayIn)
+import DateText    (todayIn)
 import Logging     (AppLog, newAppLog, newAppLoggerSet, runLog)
 import Settings    (AppSettings, appBackupDir, appBackupKeep, appDatabaseConf,
-                    appLogFile, appOuraToken, appShouldLogAll)
+                    appLogFile, appOuraToken, appShouldLogAll, appTimeZone)
 import Model       (migrateAll)
 import Oura        (realClient)
-import Sync        (runSync, SyncResult (..))
+import Sync        (fileHeartrateInZone, runSync, SyncResult (..))
 
 backfillDays :: Int
 backfillDays = 7
-
-todayJst :: IO DayText
-todayJst = todayIn (hoursToTimeZone 9)
 
 dailySyncMain :: IO ()
 dailySyncMain = do
@@ -56,16 +52,18 @@ dailySync settings appLog = do
         else do
             $logInfo $ "starting daily sync (backfill_days="
                      <> tshow backfillDays <> ")"
-            today <- liftIO todayJst
-            let client = realClient appLog token
+            let zone = appTimeZone settings
+            today <- todayIn zone
+            let client = realClient appLog zone token
             pool <- createSqlitePool
                 (sqlDatabase (appDatabaseConf settings))
                 (sqlPoolSize (appDatabaseConf settings))
             -- Apply migrations first, which adds the sync_log.last_synced_at
-            -- column if missing.
+            -- column if missing, and file the heart rate in the zone's days.
             _ <- runSqlPool (runMigrationSilent migrateAll) pool
+            runSqlPool (fileHeartrateInZone zone) pool
             result <- flip runSqlPool pool $
-                runSync today client Nothing Nothing Nothing backfillDays
+                runSync zone today client Nothing Nothing Nothing backfillDays
 
             -- Individual failures are already logged by Sync.tryOura.
             $logInfo "daily sync done"

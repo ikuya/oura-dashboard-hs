@@ -7,7 +7,7 @@
 -- Query functions that merge the opaque @data_json@ blob with the @day@/@score@
 -- columns return aeson 'Value's, so the JSON API passes the stored documents
 -- through unchanged. Raw SQL is used where a query relies on
--- @INSERT OR REPLACE@, @INSERT OR IGNORE@, @substr()@ or @GROUP BY@.
+-- @INSERT OR REPLACE@, @INSERT OR IGNORE@, @substr()@, @date()@ or @GROUP BY@.
 module Db where
 
 import ClassyPrelude.Yesod
@@ -16,7 +16,11 @@ import qualified Data.Aeson.Key      as K
 import qualified Data.Aeson.KeyMap   as KM
 import qualified Data.Map.Strict     as M
 import Data.Monoid                (Sum (..))
-import Database.Persist.Sql       (rawExecute, rawSql, Single (..))
+import Database.Persist.Sql       (rawExecute, rawExecuteCount, rawSql,
+                                   Single (..))
+import Data.Time.Clock.POSIX      (posixSecondsToUTCTime)
+import Data.Time.Zones.Types      (TZ (..))
+import qualified Data.Vector.Unboxed as U
 
 import DateText
 import Json                       (jsonDouble, jsonInt, jsonLookup, jsonText)
@@ -25,9 +29,12 @@ import Metric
 -- | Current UTC time as an ISO-8601 string, e.g.
 -- @2026-04-12T04:00:26.448555+00:00@ (microseconds, +00:00 offset).
 nowIso :: MonadIO m => m Text
-nowIso = formatUtc <$> liftIO getCurrentTime
-  where
-    formatUtc = pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S%6Q+00:00"
+nowIso = formatIso <$> liftIO getCurrentTime
+
+-- | The 'nowIso' format, which @saved_at@ and @asked_at@ are stored in. Being
+-- fixed-width UTC, its text order is time order.
+formatIso :: UTCTime -> Text
+formatIso = pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S%6Q+00:00"
 
 -- | Parse a stored @data_json@ string into an aeson Object. A row that fails to
 -- parse (should not happen for our data) yields an empty object.
@@ -61,17 +68,81 @@ upsertDailyMetric metric day score dataObj = do
 -- | Skips records missing timestamp or bpm; day is the timestamp's date part.
 -- Returns the number of records processed.
 upsertHeartrateBatch
-    :: (MonadIO m) => [(Text, Maybe Int)] -> ReaderT SqlBackend m Int
-upsertHeartrateBatch records = do
+    :: (MonadIO m) => Zone -> [(Text, Maybe Int)] -> ReaderT SqlBackend m Int
+upsertHeartrateBatch zone records = do
     let valid = [ (ts, bpm) | (ts, Just bpm) <- records, not (null ts) ]
     forM_ valid $ \(ts, bpm) ->
         rawExecute
             "INSERT OR IGNORE INTO heartrate (timestamp, bpm, day) VALUES (?, ?, ?)"
             [ toPersistValue ts
             , toPersistValue bpm
-            , toPersistValue (take 10 ts)
+            , toPersistValue (heartrateDay zone ts)
             ]
     return (length valid)
+
+-- | The day a heart rate sample is filed under: its date in the zone. The API
+-- sends UTC timestamps, so their own date would split the day at the zone's
+-- offset (9:00 in Japan). One that does not parse keeps its own date.
+heartrateDay :: Zone -> Text -> DayText
+heartrateDay zone ts = maybe (DayText (take 10 ts)) (dayIn zone) (parseInstant ts)
+
+-- | The @app_meta@ entry naming the zone the heart rate days are filed in.
+heartrateZoneKey :: Text
+heartrateZoneKey = "heartrate_day_zone"
+
+-- | Re-file every heart rate sample under its day in the zone, unless that is
+-- the zone they are already filed in. Run at start-up by everything that
+-- writes heart rate, so that one sync never files rows in two zones. Returns
+-- the rows re-filed, or 'Nothing' when nothing needed to be.
+--
+-- Rows from before this was introduced carry no marker and are filed by their
+-- UTC date, so the first run re-files them all. Only @day@ changes, and it is
+-- derived from @timestamp@, so running this again is always safe.
+--
+-- The work is one @UPDATE@ per span of the zone's history with a fixed UTC
+-- offset, leaving SQLite to shift each timestamp, rather than a round trip per
+-- row: there are millions of rows, but few spans (one for Asia/Tokyo since
+-- 1951), each found through the timestamp index. That compares timestamps as
+-- text, which holds for the @Z@-suffixed ones the API sends.
+retagHeartrateDays
+    :: (MonadIO m) => Zone -> ReaderT SqlBackend m (Maybe Int64)
+retagHeartrateDays zone = do
+    marked <- rawSql "SELECT value FROM app_meta WHERE name = ?"
+                     [toPersistValue heartrateZoneKey]
+    if [ v | Single v <- marked ] == [zoneName zone]
+        then return Nothing
+        else do
+            counts <- forM (offsetSpans (zoneTZ zone)) $ \(from, to, offset) ->
+                rawExecuteCount
+                    "UPDATE heartrate SET day = date(timestamp, ?) WHERE timestamp >= ? AND timestamp < ? AND day <> date(timestamp, ?)"
+                    [ toPersistValue (modifier offset), toPersistValue from
+                    , toPersistValue to, toPersistValue (modifier offset) ]
+            rawExecute
+                "INSERT OR REPLACE INTO app_meta (name, value) VALUES (?, ?)"
+                [toPersistValue heartrateZoneKey, toPersistValue (zoneName zone)]
+            return (Just (sum counts))
+  where
+    modifier offset = tshow offset <> " seconds"
+
+-- | A zone's history as @[from, to)@ spans of UTC timestamp text, each with
+-- the offset (in seconds) in force throughout. The first span is open to the
+-- past and the last to the future, where the zone data keeps its last offset.
+--
+-- This reads the transition table in 'Data.Time.Zones.Types', which the @tz@
+-- package exports for this kind of use: its first entry is a 'minBound'
+-- sentinel and each offset holds until the next entry.
+offsetSpans :: TZ -> [(Text, Text, Int)]
+offsetSpans tz =
+    zip3 (map from starts) (map to (drop 1 starts) <> [openEnd]) (U.toList (_tzDiffs tz))
+  where
+    starts = U.toList (_tzTrans tz)
+    from t | t == minBound = ""
+           | otherwise     = stamp t
+    to = stamp
+    -- Above every timestamp, as "" is below every one.
+    openEnd = "~"
+    stamp = pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%S"
+          . posixSecondsToUTCTime . fromIntegral
 
 updateSyncLog :: (MonadIO m) => Metric -> DayText -> ReaderT SqlBackend m ()
 updateSyncLog metric lastDay = do
@@ -396,18 +467,26 @@ saveAdvice periodStart periodEnd content = do
         ]
     return now
 
-getAdviceDates :: (MonadIO m) => ReaderT SqlBackend m [A.Value]
-getAdviceDates = do
+-- | The days advice was saved on, in the zone, each with its latest advice.
+getAdviceDates :: (MonadIO m) => Zone -> ReaderT SqlBackend m [A.Value]
+getAdviceDates zone = do
     rows <- rawSql
-        "SELECT substr(saved_at, 1, 10) AS day, MAX(saved_at) AS saved_at, period_start, period_end FROM advice_history GROUP BY substr(saved_at, 1, 10) ORDER BY day"
+        "SELECT saved_at, period_start, period_end FROM advice_history ORDER BY saved_at"
         []
+    -- In saved_at order, so a later advice replaces an earlier one that day.
+    let latest = M.fromList
+            [ (savedDay savedAt, (savedAt, ps, pe))
+            | (Single savedAt, Single ps, Single pe) <- rows ]
     return [ A.object
-                [ "day"          A..= (day :: Text)
+                [ "day"          A..= day
                 , "saved_at"     A..= (savedAt :: Text)
                 , "period_start" A..= (ps :: Text)
                 , "period_end"   A..= (pe :: Text)
                 ]
-           | (Single day, Single savedAt, Single ps, Single pe) <- rows ]
+           | (day, (savedAt, ps, pe)) <- M.toList latest ]
+  where
+    savedDay savedAt =
+        maybe (DayText (take 10 savedAt)) (dayIn zone) (parseInstant savedAt)
 
 -- | A saved advice entry, for the prompt and the comparison of a later one.
 data SavedAdvice = SavedAdvice
@@ -439,14 +518,15 @@ savedAdviceRow
 savedAdviceRow (Single at, Single ps, Single pe, Single content) =
     SavedAdvice at (DateRange ps pe) content
 
--- | Every advice saved on a (UTC) day, oldest first; pressing Advice again the
--- same day adds an entry rather than replacing the earlier one.
+-- | Every advice saved on a day in the zone, oldest first; pressing Advice
+-- again the same day adds an entry rather than replacing the earlier one.
 getAdviceForDate
-    :: (MonadIO m) => DayText -> ReaderT SqlBackend m [SavedAdvice]
-getAdviceForDate day =
+    :: (MonadIO m) => Zone -> DayText -> ReaderT SqlBackend m [SavedAdvice]
+getAdviceForDate zone day =
     map savedAdviceRow <$> rawSql
-        "SELECT saved_at, period_start, period_end, content FROM advice_history WHERE substr(saved_at, 1, 10) = ? ORDER BY saved_at"
-        [toPersistValue day]
+        "SELECT saved_at, period_start, period_end, content FROM advice_history WHERE saved_at >= ? AND saved_at < ? ORDER BY saved_at"
+        [ toPersistValue (formatIso (dayStartUtc zone day))
+        , toPersistValue (formatIso (dayStartUtc zone (addDaysT 1 day))) ]
 
 -- | A follow-up question asked about a saved advice, and its answer.
 data Followup = Followup

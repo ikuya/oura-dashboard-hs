@@ -30,7 +30,7 @@ Oura Ring が計測した生体データ（睡眠・準備度・活動量・ス�
 | `src/Advice.hs` | 521 | アドバイス生成。ペイロード構築・プロンプト・`claude` CLI 実行（`generateAdvice`、600 秒タイムアウト）と、TVar 上のインメモリ Map + `forkIO` ワーカーによる Web 用ジョブ |
 | `src/Language.hs` | 44 | アドバイスの出力言語 `Language`（`Ja`/`En`）。`parseLanguage` は `en-US` のような地域付きコードも受け付ける。Yesod の `Lang`（`Text` の別名）と衝突しないようこの名前 |
 | `src/Metric.hs` | 121 | `DailyMetric` / `EventKind` / `Metric` 型。メトリック名を `dailyMetricName` / `eventKindName` に一元化。`allDailyMetrics = [minBound..maxBound]` で総当たりを保証 |
-| `src/DateText.hs` | 87 | `DayText`（`YYYY-MM-DD` の newtype）と `DateRange`。`parseDayText` は外部入力向けの検証付き `Maybe` 版、`parseDay` は `Day` への変換で失敗時 `error`。`todayIn` / `todayUtc` |
+| `src/DateText.hs` | 87 | `DayText`（`YYYY-MM-DD` の newtype）と `DateRange`。`parseDayText` は外部入力向けの検証付き `Maybe` 版、`parseDay` は `Day` への変換で失敗時 `error`。`Zone`（設定 `TIMEZONE` の IANA ゾーン）と `dayIn` / `todayIn` / `dayStartUtc` / `parseInstant` |
 | `src/Json.hs` | 42 | `Value` に対する `jsonLookup`/`jsonText`/`jsonDouble`/`jsonInt`/`jsonArray`。Oura API のペイロードと `data_json` を読むための共通ヘルパー |
 | `src/KeyedCache.hs` | 33 | 「キー付きの 1 値キャッシュ」。キーが同じ間は前回の計算結果を再利用する（`/api/monthly` 用） |
 | `src/Logging.hs` | 97 | `AppLog`（`LogLevel -> Text -> IO ()` を包んだ newtype）でプレーン `IO` から書けるログ出口を明示的に受け渡す |
@@ -40,7 +40,7 @@ Oura Ring が計測した生体データ（睡眠・準備度・活動量・ス�
 | `src/Handler/Auth.hs` | 74 | ログイン画面（HTML フォーム）とログアウト |
 | `src/Handler/Api.hs` | 172 | metrics、monthly、heartrate、sleep_periods、events、sync |
 | `src/Handler/Advice.hs` | 130 | advice の POST / ポーリング / 履歴（同じ日に保存された複数件の切り替えを含む） |
-| `src/DailySync.hs` | 82 | cron 用 CLI（`oura-daily-sync`）。JST の今日、7 日分 backfill、同期後に DB バックアップ、エラー時 exit 1 |
+| `src/DailySync.hs` | 82 | cron 用 CLI（`oura-daily-sync`）。`TIMEZONE` の今日、7 日分 backfill、同期後に DB バックアップ、エラー時 exit 1 |
 | `src/ScheduledAdvice.hs` | 78 | cron 用 CLI（`oura-advice`）。前景でアドバイスを生成して `advice_history` に保存、失敗時 exit 1 |
 | `src/Backup.hs` | 59 | `VACUUM INTO` による日次バックアップと世代管理 |
 | `src/Application.hs` | 254 | `.env` ロード → 設定 → コネクションプール作成 → migrate → Warp 起動 |
@@ -263,8 +263,8 @@ flowchart LR
 ### エントリポイント
 
 - **`Application.hs`** — `.env` ロード→`AppSettings` 読み込み→`SECRET_KEY` 必須チェック→ロガー2系統（アプリ用 `appLogger`/`appPlainLogger`、アクセスログ用 `appAccessLoggerSet`）の初期化→DB プール作成→`migrateAll`→Warp 起動。`static/*` と `index.html` は `revalidating` で `Cache-Control: no-cache` 配信。`app/main.hs`（本番）と `app/devel.hs`/`DevelMain.hs`（開発）から呼ばれる。
-- **`DailySync.hs`** — cron から `app-daily-sync/main.hs` 経由で実行される CLI。JST の「今日」（`todayIn (hoursToTimeZone 9)`）を基準に 7 日分の backfill 付きで `runSync` を呼び、続けて `backupDatabase` を実行する。バックアップは同期が失敗しても行う（守りたいのは同期と無関係な `advice_history` のため）。同期エラーかバックアップ失敗のいずれかがあれば `exitWith (ExitFailure 1)`。
-- **`ScheduledAdvice.hs`** — cron から `app-advice/main.hs` 経由で実行される CLI。JST の今日を終端に Web のボタンと同じ 14 日分で、設定 `advice-language` の言語のアドバイスを生成し、`advice_history` に保存する（履歴一覧に並ぶ）。ジョブ機構は使わず前景で実行し、データ皆無や CLI 失敗は exit 1。cron が `LANG` なしで起動しても `claude` の非 ASCII の入出力を扱えるよう、冒頭でエンコーディングを UTF-8 に固定する。日次同期の後に走らせる前提。
+- **`DailySync.hs`** — cron から `app-daily-sync/main.hs` 経由で実行される CLI。`TIMEZONE` の「今日」を基準に、心拍の `day` をそのゾーンで付け直してから（`Sync.fileHeartrateInZone`）7 日分の backfill 付きで `runSync` を呼び、続けて `backupDatabase` を実行する。バックアップは同期が失敗しても行う（守りたいのは同期と無関係な `advice_history` のため）。同期エラーかバックアップ失敗のいずれかがあれば `exitWith (ExitFailure 1)`。
+- **`ScheduledAdvice.hs`** — cron から `app-advice/main.hs` 経由で実行される CLI。`TIMEZONE` の今日を終端に Web のボタンと同じ 14 日分で、設定 `advice-language` の言語のアドバイスを生成し、`advice_history` に保存する（履歴一覧に並ぶ）。ジョブ機構は使わず前景で実行し、データ皆無や CLI 失敗は exit 1。cron が `LANG` なしで起動しても `claude` の非 ASCII の入出力を扱えるよう、冒頭でエンコーディングを UTF-8 に固定する。日次同期の後に走らせる前提。
 
 ### フロントエンド
 
@@ -285,15 +285,17 @@ flowchart LR
 
 実害が大きいと思われる順に挙げます。**静的読解による判断で、再現テストは未実施です。**
 
-### a) 中: 「今日」の基準がモジュール間で不一致
+### a) 解消済み: 「今日」の基準がモジュール間で不一致
 
-`Handler.Api` の `parseRange`/`postSyncR` と `Handler.Advice.postAdviceR` は `DateText.todayUtc` を、`DailySync`/`ScheduledAdvice` は JST（`todayIn (hoursToTimeZone 9)`）を使う。JST 深夜帯（0:00〜9:00）では両者が指す日付が 1 日ずれるため、Web からの同期と cron からの同期で対象範囲が食い違うほか、Web のアドバイスボタンと定期アドバイスで分析期間（14 日窓）の終端が変わる。アドバイス履歴の「保存日」も `saved_at` の UTC 日付なので、JST 0:00〜9:00 に保存したものは前日の分として並ぶ。どちらかに統一すべき。
+`Handler.Api` / `Handler.Advice` は UTC、`DailySync` / `ScheduledAdvice` は JST で「今日」を決めていたため、JST 0:00〜9:00 には Web と cron で同期範囲の終端とアドバイスの 14 日窓の終端が 1 日ずれ、アドバイス履歴の「保存日」も `saved_at` の UTC 日付になっていた。設定 `TIMEZONE`（j）を設け、どちらも `DateText.todayIn` にそのゾーンを渡す形に揃えた。履歴の日付も `Db.getAdviceDates` / `getAdviceForDate` がそのゾーンの日で数える（`saved_at` 自体は UTC のまま保存する）。
 
-海外滞在中（例：米国東部、UTC-5）も、データの取りこぼしは起きない。日次メトリック・睡眠期間・イベントの `day` は Oura が記録地の現地日付で付けたものをそのまま保存しており、現地の日付は UTC・JST と同じかそれ以前になる。同期の終端は現地の最新日以降を指し、直近 7 日は毎回取り直す。影響が出るのは、アドバイスの 14 日窓の終端がまだ存在しない日を含んで実質 13 日分になることと、現地の夕方以降に保存したアドバイスが履歴で翌日の分として並ぶことくらい。時差をまたぐ移動日（日付が重なる、または飛ぶ）の日次データの扱いは Oura 側に依存し、実データでは未確認。日付が飛んで欠損になった日は、cron の backfill が 7 日間取り直しに行くが、害はない。
+海外滞在中も、データの取りこぼしは起きない。日次メトリック・睡眠期間・イベントの `day` は Oura が記録地の現地日付で付けたものをそのまま保存しており、現地の日付は `TIMEZONE`（日本）と同じかそれ以前になる。同期の終端は現地の最新日以降を指し、直近 7 日は毎回取り直す。影響が出るのは、アドバイスの 14 日窓の終端がまだ存在しない日を含んで実質 13 日分になることと、現地の夕方以降に保存したアドバイスが履歴で翌日の分として並ぶことくらい。時差をまたぐ移動日（日付が重なる、または飛ぶ）の日次データの扱いは Oura 側に依存し、実データでは未確認。
 
-### b) 中: 心拍の「1 日」が UTC の日付で区切られている
+### b) 解消済み: 心拍の「1 日」が UTC の日付で区切られている
 
-Oura の心拍 API はタイムスタンプを UTC（`...Z`）で返し、`Db.upsertHeartrateBatch` は `day = take 10 ts` で `day` を付けるので、`heartrate.day` は UTC の日付になる（`oura.db` の行もすべて `Z` 付きであることを確認済み）。一方、フロントの 1 日表示は、ブラウザの現地日付（`state.hrDate`）を `start`/`end` に入れて `/api/heartrate` を問い合わせる。そのため日本にいても「11/6」を選ぶと、11/6 9:00 から 11/7 8:59 まで（JST）が表示される（米国東部なら前日 19:00 から当日 19:00 まで（現地時刻））。グラフの横軸はブラウザ時刻なので点の時刻は正しく、切り出す範囲だけがずれる。7 日表示でも両端が同じだけずれる。直し方は、取り込み時に `day` を JST で付ける方法と、1 日表示を時刻の範囲で問い合わせる方法がある。
+Oura の心拍 API はタイムスタンプを UTC（`...Z`）で返し、`day` をその日付で付けていたため、1 日表示が JST の 9:00〜翌 8:59 になっていた。取り込み時に `TIMEZONE` の日付で付ける形に改め（`Db.heartrateDay`）、API への問い合わせもそのゾーンの 1 日を UTC に直して送る（`Oura.dayBoundary`）。既存の行は、Web サーバと `oura-daily-sync` の起動時に `Db.retagHeartrateDays` が付け直す。どのゾーンで付けたかを `app_meta` に記録し、設定と違うときだけ、ゾーンの UTC オフセットが一定の区間ごとに 1 本の `UPDATE` で `date(timestamp, '+N seconds')` を書き込む（約 142 万行で数秒）。`TIMEZONE` を後から変えた場合も同じ仕組みで付け直される。
+
+海外滞在中の 1 日表示は `TIMEZONE` の 1 日になる（米国東部なら「11/5」は現地の 11/4 10:00〜11/5 10:00）。心拍 API には記録地のオフセットがないため、心拍だけは記録地の時刻に揃えられない（e）。
 
 ### c) 解消済み: アドバイスジョブが無制限に蓄積する
 
@@ -303,9 +305,11 @@ Oura の心拍 API はタイムスタンプを UTC（`...Z`）で返し、`Db.up
 
 `Db.getDailyMetricsBulk` は `M.fromListWith (flip (++))` で行を集約しており、`flip (++) new old = old ++ new` が毎回 `old` 全体をたどるため、カスタム期間で数年分を指定すると 1 メトリックあたりの行数の二乗に比例して劣化していた。入力を逆順にたどって先頭に積む `Db.groupInOrder` に置き換え、線形にした。同じ書き方だった `mainSleepPeriods` と `Advice.sleepStageTotals` も同じ関数を使う。
 
-### e) 低: 睡眠の時刻表示が画面ごとに異なるタイムゾーン基準
+### e) 解消済み: 睡眠の時刻表示が画面ごとに異なるタイムゾーン基準
 
-就床時刻の散布図・中央値（`charts/sleep.js` の `wallClockHours`）、AI に送る時刻（`Advice.clockAt`）、イベント一覧（`charts/events.js` の `clockOf`）は、タイムスタンプのオフセットを無視して**記録地の時刻**を使う。一方、睡眠段階チャートの横軸と、期間タブ・範囲ラベル（`main.js` の `startTimeLabel`/`fullClockLabel`）は `Date` 経由で**ブラウザのタイムゾーン**に換算する。現地で見ている間は両者が一致するが、帰国後に海外の夜を見返すと、散布図では 23:06 就床、睡眠段階では 13:06 就床（JST 換算）のように食い違う（`oura.db` には `-05:00`・`+02:00` の睡眠期間が実在する）。
+就床時刻の散布図・中央値（`charts/sleep.js` の `wallClockHours`）、AI に送る時刻（`Advice.clockAt`）、イベント一覧（`charts/events.js` の `clockOf`）は**記録地の時刻**を使う一方、睡眠段階チャートの横軸と、期間タブ・範囲ラベル（`main.js` の `startTimeLabel`/`fullClockLabel`）は**ブラウザのタイムゾーン**に換算していた。帰国後に海外の夜を見返すと、散布図では 23:06 就床、睡眠段階では 13:06 就床のように食い違っていた。記録地に揃え、睡眠段階チャートは `bedtime_start` のオフセットを luxon の固定オフセットゾーン（`helpers.recordedZone`）として横軸に渡し、ラベルは文字列のまま時刻を取り出す（`helpers.recordedClock`）。
+
+心拍チャートの横軸は、引き続きブラウザのタイムゾーン。心拍 API のタイムスタンプは UTC だけで記録地のオフセットを持たないため。日本にいる間は `TIMEZONE` と一致する。
 
 ### f) 低: advice ルートが URL の文字列比較で分岐している
 
@@ -323,9 +327,9 @@ Oura の心拍 API はタイムスタンプを UTC（`...Z`）で返し、`Db.up
 
 `Advice.generateAdvice` の失敗メッセージはユーザー向けの日本語文言で、`runAdviceJob` の `fail'` と `ScheduledAdvice` がそれをそのままログに書いていたため、ログの言語が混在していた。アドバイスの多言語対応に合わせて失敗を `AdviceError` 型にし、ログと API の `error` は英語の `adviceErrorMessage`、利用者向けの文言はフロントが `error_code` から引く形に分けたので、現在は解消している。
 
-### j) 低: 運用タイムゾーンが JST に固定されている
+### j) 解消済み: 運用タイムゾーンが JST に固定されている
 
-`DailySync`（`todayJst = todayIn (hoursToTimeZone 9)`）と `ScheduledAdvice`（`todayIn (hoursToTimeZone 9)`）は「今日」を JST で決め打ちしており、設定から変えられない。アドバイスの出力言語は `advice-language`（`ADVICE_LANGUAGE`）で切り替えられるようになったが、日本以外に住む利用者が cron を回すと、同期の終端と定期アドバイスの 14 日窓の終端が現地の日付と最大 1 日ずれる。`settings.yml` に IANA 名のタイムゾーン（例: `TIMEZONE`、既定 `Asia/Tokyo`）を設け、固定オフセットではなく夏時間を扱える形（`tz` / `time-compat` 系のライブラリでゾーン情報を引く）で両 CLI に渡すのが筋。a) の「今日の基準の不一致」と合わせて、Web 側の `todayUtc` も同じ設定に寄せれば解消できる。
+`DailySync` と `ScheduledAdvice` は「今日」を JST の固定オフセットで決め打ちしていた。`settings.yml` に `time-zone`（環境変数 `TIMEZONE`、IANA 名、既定 `Asia/Tokyo`）を設け、`tz` パッケージの埋め込みゾーン情報で夏時間込みで扱うようにした。不明な名前は起動時に設定の読み込みエラーになる。
 
 ### 確認済み・問題なし
 

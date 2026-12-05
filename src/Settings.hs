@@ -12,12 +12,14 @@ module Settings where
 
 import ClassyPrelude.Yesod
 import qualified Control.Exception as Exception
+import qualified Control.Monad.Fail as Fail
 import Data.Aeson                  (Result (..), fromJSON, withObject, (.!=),
                                     (.:?))
 import Data.FileEmbed              (embedFile)
 import Data.Yaml                   (decodeEither')
 import Database.Persist.Sqlite     (SqliteConf)
 import Language.Haskell.TH.Syntax  (Exp, Name, Q)
+import DateText                     (Zone, parseZone)
 import Language                     (Language (..))
 import Network.Wai.Handler.Warp    (HostPreference)
 import Yesod.Default.Config2       (applyEnvValue, configSettingsYml)
@@ -89,6 +91,9 @@ data AppSettings = AppSettings
     -- ^ The language advice is written in when the request does not name
     -- one: always for the scheduled CLI, and for a web request without a
     -- valid @lang@.
+
+    , appTimeZone               :: Zone
+    -- ^ The zone the app's days are counted in (see 'DateText.Zone').
     }
 
 instance FromJSON AppSettings where
@@ -138,6 +143,11 @@ instance FromJSON AppSettings where
         appBackupKeep             <- o .:? "backup-keep"  .!= 14
 
         appAdviceLang             <- o .:? "advice-language" .!= Ja
+
+        timeZoneName              <- o .:? "time-zone" .!= "Asia/Tokyo"
+        appTimeZone               <- maybe
+            (Fail.fail ("unknown time-zone: " <> unpack timeZoneName))
+            return (parseZone timeZoneName)
 
         return AppSettings {..}
 

@@ -14,7 +14,7 @@ import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import Network.HTTP.Types (status202, status400, status500)
 
-import DateText (DateRange (..), DayText, addDaysT, parseDayText, todayUtc)
+import DateText (DateRange (..), DayText, addDaysT, parseDayText, todayIn)
 import Handler.Common (jsonBodyOrEmpty)
 import Json (jsonArray, jsonText, jsonLookup)
 import Metric (Metric (..), dailyMetricName, dashboardMetrics,
@@ -27,7 +27,7 @@ import Oura (realClient)
 -- | Parse start/end query params, defaulting end=today, start=30 days ago.
 parseRange :: Handler DateRange
 parseRange = do
-    today <- todayUtc
+    today <- todayIn =<< getsYesod (appTimeZone . appSettings)
     end   <- paramOr "end" today
     start <- paramOr "start" (addDaysT (-30) today)
     return (DateRange start end)
@@ -130,18 +130,19 @@ postSyncR = do
                                <$> (jsonArray =<< jsonLookup "metrics" body)
     requestedStart <- traverse (requireDayText "start") (field "start")
     mrequestedEnd  <- traverse (requireDayText "end") (field "end")
-    today <- todayUtc
+    app <- getYesod
+    let zone = appTimeZone (appSettings app)
+    today <- todayIn zone
     let requestedEnd = fromMaybe today mrequestedEnd
 
-    app <- getYesod
     client <- case appOuraClientOverride app of
         Just c  -> return c
         Nothing -> do
             let token = appOuraToken (appSettings app)
             when (null token) $
                 sendStatusJSON status500 (A.object ["error" A..= ("OURA_TOKEN not set" :: Text)])
-            return (realClient (appPlainLogger app) token)
-    result <- runDB $ Sync.runSync today client requestedStart (Just requestedEnd) requestedMetrics 0
+            return (realClient (appPlainLogger app) zone token)
+    result <- runDB $ Sync.runSync zone today client requestedStart (Just requestedEnd) requestedMetrics 0
     sendStatusJSON status202 (syncResultToJson result)
 
 -- | Convert SyncResult to the {"synced": {...}, "errors": {...}} response shape.

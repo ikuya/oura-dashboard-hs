@@ -1,6 +1,6 @@
 import { apiFetch } from "./api.js";
 import { localDateStr, todayStr, daysAgoStr, setStatus, mainPeriod, syncFreshness, formatAge,
-         adviceFreshness, parseSavedAt } from "./helpers.js";
+         adviceFreshness, parseSavedAt, recordedClock } from "./helpers.js";
 import { renderAll } from "./charts.js";
 import { renderHypnogram, renderSleepDebt, setupSleepTarget } from "./charts/sleep.js";
 import { renderMonthly } from "./charts/longterm.js";
@@ -310,23 +310,23 @@ document.getElementById("hr-next-day").addEventListener("click", () => {
     return state.sleepPeriods.filter((p) => p.day === day);
   }
 
+  // Times here are the clock where the night was slept, as on the chart's
+  // axis and the bedtime scatter, so a night abroad reads the same everywhere.
   function startTimeLabel(period) {
-    const d = new Date(period.bedtime_start);
-    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    const c = recordedClock(period.bedtime_start);
+    return c ? `${c.hour}:${c.minute}` : "";
   }
 
   // The chart's own tooltip only shows a point's time on hover, so the first
   // and last timestamps of the selected period are duplicated here as text
   // that stays visible.
-  function fullClockLabel(d) {
-    return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")} `
-      + `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  function fullClockLabel(iso) {
+    const c = recordedClock(iso);
+    return c ? `${c.month}/${c.day} ${c.hour}:${c.minute}` : "";
   }
 
   function periodRangeLabel(period) {
-    const start = fullClockLabel(new Date(period.bedtime_start));
-    const end = fullClockLabel(new Date(period.bedtime_end));
-    return `${start} → ${end}`;
+    return `${fullClockLabel(period.bedtime_start)} → ${fullClockLabel(period.bedtime_end)}`;
   }
 
   function renderTabs(periods, selected) {
@@ -484,7 +484,7 @@ function renderAdviceComparison(el, comparison) {
   const label = document.createElement("span");
   label.className = "comparison-label";
   label.textContent = prev
-    ? t("comparison.previous", { date: prev.saved_at.slice(0, 10) })
+    ? t("comparison.previous", { date: localDateStr(parseSavedAt(prev.saved_at)) })
     : t("comparison.none");
   el.append(label);
   for (const s of scores) {
@@ -798,7 +798,7 @@ window.addEventListener("langchange", renderAdviceFreshness);
     monthLabel.textContent = new Intl.DateTimeFormat(lang, { year: "numeric", month: "long" })
       .format(new Date(calState.year, calState.month, 1));
 
-    const today        = new Date().toISOString().slice(0, 10);
+    const today        = todayStr();
     const rawDow       = new Date(calState.year, calState.month, 1).getDay();
     const firstDow     = (rawDow + 6) % 7;
     const daysInMonth  = new Date(calState.year, calState.month + 1, 0).getDate();
