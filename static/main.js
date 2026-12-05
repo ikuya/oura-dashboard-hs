@@ -1,10 +1,11 @@
 import { apiFetch } from "./api.js";
 import { localDateStr, todayStr, daysAgoStr, setStatus, mainPeriod, syncFreshness, formatAge } from "./helpers.js";
 import { renderAll } from "./charts.js";
-import { renderHypnogram } from "./charts/sleep.js";
+import { renderHypnogram, renderSleepDebt, setupSleepTarget } from "./charts/sleep.js";
 import { renderMonthly } from "./charts/longterm.js";
 import { addDaysStr } from "./charts/common.js";
 import { BASELINE_DAYS, AVERAGE_DAYS } from "./charts/baseline.js";
+import { SLEEP_DEBT_DAYS, REGULARITY_DAYS } from "./charts/sleepdebt.js";
 import { dailyCsvRows, downloadCsv } from "./export.js";
 import { t, getLang, setLang, LANGS, adviceErrorText, applyStaticTexts } from "./i18n.js";
 
@@ -78,9 +79,11 @@ async function loadSyncStatus() {
 async function loadData() {
   const { start, end } = state.customRange ?? { start: daysAgoStr(state.days), end: todayStr() };
   // The baselines need history before the range: the card compares the last
-  // day with the BASELINE_DAYS before it, and the moving average at the
-  // range's first day reaches AVERAGE_DAYS back.
-  const historyStart = [addDaysStr(start, -AVERAGE_DAYS), addDaysStr(end, -(BASELINE_DAYS + 1))].sort()[0];
+  // day with the BASELINE_DAYS before it, the moving average at the range's
+  // first day reaches AVERAGE_DAYS back, and the sleep debt and regularity
+  // windows reach their own length back.
+  const lookback = Math.max(AVERAGE_DAYS, SLEEP_DEBT_DAYS - 1, ...REGULARITY_DAYS.map((n) => n - 1));
+  const historyStart = [addDaysStr(start, -lookback), addDaysStr(end, -(BASELINE_DAYS + 1))].sort()[0];
   const hrStart = state.hrMode === "1d" ? state.hrDate : daysAgoStr(7);
   const hrEnd = state.hrMode === "1d" ? state.hrDate : end;
 
@@ -239,6 +242,12 @@ function updateHrDayLabel() {
   document.getElementById("hr-day-label").textContent = label;
   document.getElementById("hr-next-day").disabled = (state.hrDate >= todayStr());
 }
+
+// The sleep target only changes the Sleep Debt chart and card line, so only
+// they are redrawn, from what is already loaded.
+setupSleepTarget(() => {
+  if (state.history) renderSleepDebt(state.history.sleepPeriods, state.history.metrics.sleep ?? [], state);
+});
 
 document.getElementById("hr-btn-7d").addEventListener("click", () => {
   state.hrMode = "7d";

@@ -1,5 +1,7 @@
 import { formatDuration, mainPeriod } from "../helpers.js";
-import { makeChart, TIME_SCALE, TIME_SCALE_MINUTE, groupByDay } from "./common.js";
+import { makeChart, TIME_SCALE, TIME_SCALE_MINUTE, SERIES_ORANGE, groupByDay } from "./common.js";
+import { SLEEP_DEBT_DAYS, REGULARITY_DAYS, DEFAULT_SLEEP_TARGET_HOURS, SLEEP_TARGET_CHOICES,
+         asleepByDay, sleepDebt, clockSpread } from "./sleepdebt.js";
 
 // --- Sleep stages ---
 
@@ -377,6 +379,158 @@ export function renderBedtimeWake(periods, state) {
             item === items.find((it) => byDay.has(it.raw?.x) && it.dataset.type !== "line"),
           callbacks: {
             label: (ctx) => bedtimeWakeTooltip(byDay.get(ctx.raw.x)),
+          },
+        },
+      },
+    },
+  });
+}
+
+// --- Sleep debt / regularity ---
+
+const DEBT_COLOR = SERIES_ORANGE;
+const TARGET_STORAGE_KEY = "sleepTargetHours";
+
+// The target is a per-viewer preference, so it lives in localStorage; a
+// private window (where storage throws) just keeps the default.
+export function sleepTargetHours() {
+  try {
+    const v = Number(localStorage.getItem(TARGET_STORAGE_KEY));
+    if (SLEEP_TARGET_CHOICES.includes(v)) return v;
+  } catch { /* storage unavailable */ }
+  return DEFAULT_SLEEP_TARGET_HOURS;
+}
+
+function storeSleepTarget(hours) {
+  try { localStorage.setItem(TARGET_STORAGE_KEY, String(hours)); } catch { /* storage unavailable */ }
+}
+
+// Wires the ‹ › buttons that step the target through SLEEP_TARGET_CHOICES;
+// `onChange` redraws with the new one.
+export function setupSleepTarget(onChange) {
+  const label = document.getElementById("sleep-target-label");
+  const show = () => { label.textContent = `${sleepTargetHours()}h`; };
+  const step = (delta) => {
+    const i = SLEEP_TARGET_CHOICES.indexOf(sleepTargetHours());
+    const next = SLEEP_TARGET_CHOICES[Math.min(SLEEP_TARGET_CHOICES.length - 1, Math.max(0, i + delta))];
+    storeSleepTarget(next);
+    show();
+    onChange();
+  };
+  document.getElementById("sleep-target-down").addEventListener("click", () => step(-1));
+  document.getElementById("sleep-target-up").addEventListener("click", () => step(1));
+  show();
+}
+
+const spreadLabel = (hours) => (hours == null ? "—" : `±${Math.round(hours * 60)}m`);
+
+// One row per night: the sleep debt and the spread of bedtime / wake over the
+// windows ending that day. Each window reaches back before the day, so
+// `historyPeriods` must start SLEEP_DEBT_DAYS before the first day wanted.
+export function sleepDebtRows(historyPeriods, targetHours) {
+  const asleep = asleepByDay(historyPeriods);
+  const clocks = bedtimeWakeRows(historyPeriods).filter((r) => r.main);
+  const beds = new Map(clocks.map((r) => [r.day, r.bed]));
+  const wakes = new Map(clocks.map((r) => [r.day, r.wake]));
+  const spreads = (byDay, day) => Object.fromEntries(REGULARITY_DAYS.map((n) => [n, clockSpread(byDay, day, n)]));
+  return [...asleep.keys()].sort().map((day) => ({
+    day,
+    asleep: asleep.get(day),
+    debt: sleepDebt(asleep, day, targetHours * 3600),
+    bed: spreads(beds, day),
+    wake: spreads(wakes, day),
+  }));
+}
+
+// The chart under Bedtime / Wake, and the line under the Sleep card for the
+// latest night. `sleepHistory` (daily sleep records) gives the Timing
+// contributor, Oura's own view of the same regularity, for the tooltip.
+export function renderSleepDebt(historyPeriods, sleepHistory, state) {
+  const target = sleepTargetHours();
+  const allRows = sleepDebtRows(historyPeriods, target);
+  const rows = allRows.filter((r) => r.day >= state.rangeStart);
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  const timing = new Map(sleepHistory.map((r) => [r.day, r.contributors?.timing]));
+  const [shortWindow, longWindow] = REGULARITY_DAYS;
+
+  const card = document.getElementById("card-sleep-debt");
+  const latest = allRows[allRows.length - 1];
+  if (card) {
+    card.textContent = latest?.debt == null ? ""
+      : `Debt ${SLEEP_DEBT_DAYS}d ${formatDuration(latest.debt)} · Bed ${spreadLabel(latest.bed[shortWindow])} (${shortWindow}d)`;
+  }
+
+  const spreadLine = (label, field, color) => ({
+    label: `${label} SD (${longWindow}d)`,
+    data: rows.map((r) => ({ x: r.day, y: r[field][longWindow] == null ? null : r[field][longWindow] * 60 })),
+    yAxisID: "ySpread",
+    borderColor: color,
+    backgroundColor: color + "22",
+    pointRadius: 2,
+    tension: 0.3,
+    spanGaps: true,
+    fill: false,
+  });
+
+  makeChart("chart-sleep-debt", state.charts, {
+    type: "line",
+    data: {
+      datasets: [
+        {
+          label: `Sleep debt (${SLEEP_DEBT_DAYS}d, target ${target}h)`,
+          data: rows.map((r) => ({ x: r.day, y: r.debt == null ? null : r.debt / 3600 })),
+          yAxisID: "yDebt",
+          borderColor: DEBT_COLOR,
+          backgroundColor: DEBT_COLOR + "33",
+          pointRadius: 3,
+          tension: 0.3,
+          spanGaps: true,
+          fill: "origin",
+        },
+        spreadLine("Bedtime", "bed", BEDTIME_COLOR),
+        spreadLine("Wake", "wake", WAKE_COLOR),
+      ],
+    },
+    options: {
+      responsive: true,
+      interaction: { mode: "index", intersect: false },
+      scales: {
+        x: TIME_SCALE,
+        yDebt: {
+          position: "left",
+          beginAtZero: true,
+          grid: { color: "#2a2d3a" },
+          title: { display: true, text: "Debt (h)" },
+        },
+        ySpread: {
+          position: "right",
+          beginAtZero: true,
+          grid: { drawOnChartArea: false },
+          title: { display: true, text: "SD (min)" },
+        },
+      },
+      plugins: {
+        legend: { position: "top" },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => {
+              const y = ctx.parsed.y;
+              if (y == null) return `${ctx.dataset.label}: —`;
+              return ctx.dataset.yAxisID === "yDebt"
+                ? `Debt: ${formatDuration(y * 3600)}`
+                : `${ctx.dataset.label}: ±${Math.round(y)}m`;
+            },
+            footer: (items) => {
+              const day = items[0]?.raw?.x;
+              const r = byDay.get(day);
+              if (!r) return "";
+              const t = timing.get(day);
+              return [
+                `Asleep: ${formatDuration(r.asleep)}`,
+                `${shortWindow}d SD: bed ${spreadLabel(r.bed[shortWindow])}, wake ${spreadLabel(r.wake[shortWindow])}`,
+                ...(t == null ? [] : [`Timing contributor: ${t}`]),
+              ];
+            },
           },
         },
       },
