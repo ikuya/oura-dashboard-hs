@@ -352,6 +352,32 @@ spec = do
                 addGetParam "at" "2024-01-15T10:00:00+00:00"
             statusIs 404
 
+        it "history entry lists the follow-ups asked about it" $ do
+            login
+            insertAdvice "2024-01-14T10:00:00+00:00" "2024-01-01" "2024-01-14" "テストアドバイス"
+            runDB $ rawExecute
+                "INSERT INTO advice_followups (advice_saved_at, asked_at, question, answer) VALUES (?, ?, ?, ?)"
+                [ toPersistValue ("2024-01-14T10:00:00+00:00" :: Text)
+                , toPersistValue ("2024-01-14T11:00:00+00:00" :: Text)
+                , toPersistValue ("なぜ眠りが浅い？" :: Text)
+                , toPersistValue ("飲酒の翌日だからです。" :: Text) ]
+            get (AdviceEntryR "2024-01-14")
+            statusIs 200
+            bodyContains "\"question\":\"なぜ眠りが浅い？\""
+            bodyContains "\"answer\":\"飲酒の翌日だからです。\""
+
+        it "follow-up without a question returns 400" $ do
+            login
+            insertAdvice "2024-01-14T10:00:00+00:00" "2024-01-01" "2024-01-14" "テストアドバイス"
+            postFollowup "{\"saved_at\":\"2024-01-14T10:00:00+00:00\",\"question\":\"  \"}"
+            statusIs 400
+            bodyContains "\"error_code\":\"bad_question\""
+
+        it "follow-up on an unknown advice returns 404" $ do
+            login
+            postFollowup "{\"saved_at\":\"2024-01-14T10:00:00+00:00\",\"question\":\"why?\"}"
+            statusIs 404
+
         it "history entry invalid date returns 400" $ do
             login
             get (AdviceEntryR "not-a-date")
@@ -370,8 +396,16 @@ insertJob jid st advice merr = do
     app <- getTestYesod
     now <- liftIO getCurrentTime
     let period = A.object ["start" .= ("2024-01-01" :: Text), "end" .= ("2024-01-14" :: Text), "days" .= (14 :: Int)]
-        job = AdviceJob jid now st period A.Null advice merr
+        job = AdviceJob jid now st period A.Null advice merr Nothing
     liftIO $ atomically $ modifyTVar' (appAdviceJobs app) (M.insert jid job)
+
+postFollowup :: ByteString -> YesodExample App ()
+postFollowup body = request $ do
+    setMethod "POST"
+    setUrl AdviceFollowupR
+    addTokenFromCookie
+    setRequestBody (fromStrict body)
+    addRequestHeader ("Content-Type", "application/json")
 
 insertAdvice :: Text -> Text -> Text -> Text -> YesodExample App ()
 insertAdvice savedAt ps pe content = runDB $ rawExecute

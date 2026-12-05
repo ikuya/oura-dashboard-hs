@@ -84,6 +84,29 @@ export function syncFreshness(status, now = new Date()) {
   return { level, oldest: oldest.at, hours, lagging };
 }
 
+// cron runs oura-advice on Monday, Wednesday and Friday (see README), so the
+// longest normal gap is the three days over the weekend. Past
+// ADVICE_STALE_DAYS at least one run has been missed.
+export const ADVICE_STALE_DAYS = 4;
+
+// A saved_at like 2024-01-14T05:05:00.123456+00:00 as a Date (Invalid Date
+// when it is not one). Date can't parse the microseconds, so they are cut to
+// milliseconds first.
+export function parseSavedAt(savedAt) {
+  return new Date(String(savedAt).replace(/(\.\d{3})\d+/, "$1"));
+}
+
+// How many whole days ago the latest advice in /api/advice/history was saved,
+// and whether that is past ADVICE_STALE_DAYS. null without any advice: the
+// scheduled runs may simply not be set up, and there is nothing to warn about.
+export function adviceFreshness(history, now = new Date()) {
+  const times = (history ?? []).map((e) => parseSavedAt(e.saved_at)).filter((d) => !isNaN(d));
+  if (times.length === 0) return null;
+  const latest = Math.max(...times);
+  const days = (now - latest) / 86_400_000;
+  return { days: Math.floor(days), stale: days > ADVICE_STALE_DAYS };
+}
+
 export function formatAge(hours) {
   if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`;
   if (hours < 48) return `${Math.round(hours)}h`;

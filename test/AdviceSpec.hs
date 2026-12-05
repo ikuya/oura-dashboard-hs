@@ -14,12 +14,14 @@ import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
 
 import Advice (AdviceJob (..), JobStatus (..), adviceComparison, extractKeyFields,
-               buildAdvicePrompt, buildHealthPayload, jobRetention, pruneJobs)
+               buildAdvicePrompt, buildFollowupPrompt, buildHealthPayload,
+               jobRetention, monthlyPeriod, pruneJobs)
 import qualified Data.Map.Strict as M
 import Data.Time (addDays, addUTCTime)
 import DateText (DateRange (..))
 import Language (Language (..), allLanguages)
-import Db (SavedAdvice (..), replaceEvents, upsertDailyMetric, upsertSleepPeriods)
+import Db (Followup (..), SavedAdvice (..), replaceEvents, upsertDailyMetric,
+           upsertSleepPeriods)
 import Metric (DailyMetric (..), EventKind (..))
 import Model (migrateAll)
 
@@ -71,7 +73,7 @@ spec = do
         let now = UTCTime (fromGregorian 2024 1 14) 0
             old = addUTCTime (negate jobRetention - 1) now
             recentT = addUTCTime (negate jobRetention + 1) now
-            job jid created st = (jid, AdviceJob jid created st A.Null A.Null "" Nothing)
+            job jid created st = (jid, AdviceJob jid created st A.Null A.Null "" Nothing Nothing)
             jobs = M.fromList
                 [ job "old-done" old Completed, job "old-failed" old Failed
                 , job "old-running" old Running, job "old-queued" old Queued
@@ -126,6 +128,29 @@ spec = do
             forM_ allLanguages $ \lang ->
                 buildAdvicePrompt lang Nothing (A.object [])
                     `shouldSatisfy` isInfixOf "the last 14 days"
+
+    describe "build_followup_prompt" $ do
+        let followup = Followup "2024-01-09T00:00:00+00:00" "なぜ眠りが浅い？" "飲酒の翌日だからです。"
+            prompt = buildFollowupPrompt En previousAdvice [followup] (A.object []) "What about HRV?"
+
+        it "hands over the report, the earlier follow-ups and the question" $ do
+            prompt `shouldSatisfy` isInfixOf
+                "<report saved_at=\"2024-01-08T02:30:00+00:00\" period=\"2023-12-26..2024-01-08\">\n### 💡 アドバイス\n- 早く寝る\n</report>"
+            prompt `shouldSatisfy` isInfixOf
+                "<earlier_question asked_at=\"2024-01-09T00:00:00+00:00\">\nなぜ眠りが浅い？\n</earlier_question>\n<answer>\n飲酒の翌日だからです。\n</answer>"
+            prompt `shouldSatisfy` isSuffixOf "<question>\nWhat about HRV?\n</question>"
+
+        it "asks for the answer in the given language" $
+            prompt `shouldSatisfy` isInfixOf "Write the answer in English"
+
+        it "mentions no earlier questions when there are none" $
+            buildFollowupPrompt Ja previousAdvice [] (A.object []) "q"
+                `shouldNotSatisfy` isInfixOf "earlier_question"
+
+    describe "monthlyPeriod" $
+        it "is the three whole months before the day's month" $ do
+            monthlyPeriod "2024-03-15" `shouldBe` DateRange "2023-12-01" "2024-02-29"
+            monthlyPeriod "2024-01-01" `shouldBe` DateRange "2023-10-01" "2023-12-31"
 
     describe "advice_comparison" $ do
         let scores c = case field "scores" c of
@@ -202,6 +227,32 @@ spec = do
                 _ -> expectationFailure "warnings is not an array"
             -- The baseline nights before the period stay out of sleep_periods.
             (length <$> (arrayOf =<< field "sleep_periods" payload)) `shouldBe` Just 14
+
+        it "sets the period against the 28 days before it and the months before" $ do
+            payload <- runMem $ do
+                -- The period is 2023-12-28..2024-01-10, so the baseline is
+                -- 2023-11-30..2023-12-27: its first and last days, one in
+                -- between, and the period's first day, which does not count.
+                upsertDailyMetric Readiness "2023-11-30" (Just 10) (A.object [])
+                upsertDailyMetric Readiness "2023-12-01" (Just 60) (A.object [])
+                upsertDailyMetric Readiness "2023-12-27" (Just 71) (A.object [])
+                upsertDailyMetric Readiness "2023-12-28" (Just 99) (A.object [])
+                -- Monthly: October to December 2023; September is too early.
+                upsertDailyMetric Readiness "2023-09-30" (Just 50) (A.object [])
+                upsertDailyMetric Readiness "2023-10-05" (Just 80) (A.object [])
+                buildHealthPayload "2024-01-10"
+            let baseline = field "baseline" payload
+                readiness = field "readiness" =<< field "means" =<< baseline
+            (field "start" =<< baseline) `shouldBe` Just (A.String "2023-11-30")
+            (field "end" =<< baseline) `shouldBe` Just (A.String "2023-12-27")
+            (field "mean" =<< readiness) `shouldBe` Just (A.Number 47)
+            (field "days" =<< readiness) `shouldBe` Just (A.Number 3)
+            (field "sleep" =<< field "means" =<< baseline) `shouldBe` Just A.Null
+            let months = arrayOf =<< field "readiness" =<< field "monthly" payload
+            map (field "month") <$> months `shouldBe`
+                Just [Just (A.String "2023-10"), Just (A.String "2023-11"), Just (A.String "2023-12")]
+            map (field "mean") <$> months `shouldBe`
+                Just [Just (A.Number 80), Just (A.Number 10), Just (A.Number 76.7)]
 
         it "is an empty array before the first sync" $ do
             payload <- runMem $ buildHealthPayload "2024-01-10"

@@ -152,7 +152,7 @@ spec = do
     describe "advice_history" $ do
         it "saves and gets advice by saved_at date" $ do
             entry <- runMem $ do
-                saveAdvice "2024-01-01" "2024-01-14" "健康状態は良好です。"
+                _ <- saveAdvice "2024-01-01" "2024-01-14" "健康状態は良好です。"
                 -- saved_at uses today's date; fetch dates then look up.
                 dates <- getAdviceDates
                 case dates of
@@ -162,6 +162,20 @@ spec = do
                     _ -> return []
             map savedAdviceContent entry `shouldBe` ["健康状態は良好です。"]
             map savedAdvicePeriod entry `shouldBe` [DateRange "2024-01-01" "2024-01-14"]
+
+        it "finds an advice by the saved_at saveAdvice returns" $ do
+            entry <- runMem $ getAdviceAt =<< saveAdvice "2024-01-01" "2024-01-14" "advice A"
+            savedAdviceContent <$> entry `shouldBe` Just "advice A"
+
+        it "keeps the follow-ups of each advice apart, oldest first" $ do
+            (a, b) <- runMem $ do
+                insertAdviceRaw "2024-01-14T10:00:00+00:00" "2024-01-01" "2024-01-14" "advice A"
+                _ <- saveFollowup "2024-01-14T10:00:00+00:00" "q1" "a1"
+                _ <- saveFollowup "2024-01-20T10:00:00+00:00" "other" "x"
+                _ <- saveFollowup "2024-01-14T10:00:00+00:00" "q2" "a2"
+                (,) <$> getFollowups "2024-01-14T10:00:00+00:00" <*> getFollowups "2024-01-15T10:00:00+00:00"
+            map (followupQuestion &&& followupAnswer) a `shouldBe` [("q1", "a1"), ("q2", "a2")]
+            b `shouldBe` []
 
         it "returns nothing when missing" $ do
             entry <- runMem $ getAdviceForDate "2024-01-01"

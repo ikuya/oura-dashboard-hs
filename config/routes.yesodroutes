@@ -31,3 +31,4 @@
 /api/advice/history/#Text   AdviceEntryR   GET
 /api/advice                 AdviceR        POST
 /api/advice/#Text           AdviceJobR     GET
+/api/advice-followups       AdviceFollowupR POST

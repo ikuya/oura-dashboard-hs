@@ -52,6 +52,7 @@ Oura Ring が計測した生体データ（睡眠・準備度・活動量・ス�
 - `heartrate` — `(timestamp, bpm, day)`。`day` は集計用の非正規化カラム
 - `sync_log` — メトリックごとの `last_synced_day`/`last_synced_at`。増分同期の起点
 - `advice_history` — 生成済みアドバイスの保存先。Oura から取り直せない唯一のデータで、バックアップの主目的
+- `advice_followups` — アドバイスへの追加の質問と回答。対象のアドバイスは `advice_saved_at`（`advice_history.saved_at`）で指す
 - `sleep_periods` — 睡眠期間ドキュメント。1 日に複数行（本睡＋仮眠）あるため、
   `(metric, day)` ではなく Oura の document id が主キー。`sleep_phase_5_min`
   を含む生 JSON を `data_json` に保持（Haskell 版で新設）
@@ -72,6 +73,7 @@ Oura Ring が計測した生体データ（睡眠・準備度・活動量・ス�
 /api/advice/history/#Text  ?at=<saved_at> でその日の特定の 1 件（順序上 advice/#Text より先に定義）
 /api/advice                POST でジョブ投入
 /api/advice/#Text          "history" とジョブ ID を同一ハンドラで文字列分岐
+/api/advice-followups      POST で追加の質問のジョブ投入（advice/#Text と位置が重ならない別パス）
 ```
 
 ### 実行形態
@@ -243,9 +245,11 @@ flowchart LR
 - **`Advice.hs`** — 生成の核と Web ジョブ管理の両方を持つ。
   - `buildHealthPayload`（`advicePeriod` = 直近 `adviceDays`（14）日分を `getDailyMetricsBulk` で取得し `extractKeyFields` でメトリックごとに必要フィールドだけ抜粋。睡眠は段階時間の日次合計・本睡眠の時刻とバイタル・仮眠数、イベントは `eventSummary` で時刻を `HH:MM`、長さを分に整形して付ける。タグ名は `custom_name` が null・空なら `tag_type_code` を使い、空のコメントは送らない）
   - `buildAdvicePrompt`（英語の共通システムプロンプト＋JSON。出力言語・見出し・「特になし」に当たる語だけを `adviceStrings :: Language -> AdviceStrings` から差し込み、末尾で「レポート全体を〜語で書くこと」と指示する。`getAdviceBefore` で得た直前のアドバイスがあれば、それを踏まえて「前回からの変化」の節を書かせる）
+  - ペイロードには長期の文脈として `baseline`（`baselinePeriod` = 期間前 28 日の平均）と `monthly`（`monthlyPeriod` = 当月を除く直近 3 か月の月次平均）も入る。系列は長期ビューと同じで、`Db.getLongTermSeries` を期間付きで読む
+  - `buildFollowupPrompt`（追加の質問用。データの説明 `dataDescription` と共通ルールはレポートと共有し、`<report>`・過去の質問と回答・`<question>` を続ける）
   - `adviceComparison`（レポート上部に出す主要スコアの「今回期間 vs 前回期間」の平均）、`hasHealthData`（データ皆無の判定）
   - `generateAdvice`（`claude -p ... --model opus` を `proc` + `readCreateProcessWithExitCode` で実行、600 秒 `timeout`。Web ジョブと `ScheduledAdvice` で共有）。失敗は `AdviceError`（`ClaudeNotFound`/`ClaudeFailed`/`AdviceTimeout`）で返し、API には `adviceErrorCode` のコードと英語の `adviceErrorMessage` を、ログには後者を出す。利用者向けの文言への翻訳はフロント（`static/i18n.js`）が持つ
-  - `createAdviceJob`（UUID 発行、`TVar (Map Text AdviceJob)` に `Queued` で登録。同時に `pruneJobs` で作成から 1 時間を過ぎた完了・失敗ジョブを捨てる）→`runAdviceJob`（`forkIO` 済みの別スレッドで `generateAdvice` を呼び、成功時は `advice_history` に保存）
+  - `createAdviceJob`（UUID 発行、`TVar (Map Text AdviceJob)` に `Queued` で登録。同時に `pruneJobs` で作成から 1 時間を過ぎた完了・失敗ジョブを捨てる）→`runAdviceJob`（`forkIO` 済みの別スレッドで `generateAdvice` を呼び、成功時は渡された保存処理（レポートは `advice_history`、追加の質問は `advice_followups`）を先に走らせてから完了にする。保存時刻は `jobSavedAt` としてポーリングの応答に `saved_at` で載り、フロントはそれで追加の質問の対象を指す）
 - **`Backup.hs`** — `backupDatabase` は `VACUUM INTO` で `oura-YYYY-MM-DD.db.partial` に書き出してからリネームする（クラッシュしても途中までのファイルが `oura-*.db` として残らない）。SQLite 自身が一貫したスナップショットを書くので、Web サーバやアドバイスジョブが書き込み中でも安全。`VACUUM` はトランザクション内では失敗するため `runSqlPoolNoTransaction` を使う。同じ日の再実行は上書きし、`staleBackups` で新しい `backup-keep`（既定 14）世代だけ残す。`backup-dir` が空（既定）ならバックアップしない（複製 DB での開発実行が本物のバックアップを上書きしないように）。
 
 ### Handler 層

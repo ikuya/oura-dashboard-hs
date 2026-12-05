@@ -235,6 +235,7 @@ routeAccess route = case route of
     AdviceEntryR _   -> Api
     AdviceR          -> Api
     AdviceJobR _     -> Api
+    AdviceFollowupR  -> Api
 
 -- | The cookie encryption key, derived from SECRET_KEY with HKDF-SHA256 so
 -- that a secret of any length fills the 96 bytes clientsession wants (its
