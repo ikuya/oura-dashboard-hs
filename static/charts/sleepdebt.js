@@ -8,6 +8,8 @@
 // period counts towards the day's sleep: the night and its scored naps, the
 // same total the Sleep Stage Duration chart stacks.
 
+import { addDaysStr } from "./days.js";
+
 export const SLEEP_DEBT_DAYS = 14;
 export const REGULARITY_DAYS = [7, 14];
 export const DEFAULT_SLEEP_TARGET_HOURS = 7.5;
@@ -17,17 +19,11 @@ export const SLEEP_TARGET_CHOICES = [6, 6.5, 7, 7.5, 8, 8.5, 9];
 // Half the window, as the baselines do with theirs.
 const minNights = (days) => Math.ceil(days / 2);
 
-function addDays(day, n) {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
 // The values on the `days` days ending at `lastDay`, skipping missing days.
 function windowValues(byDay, lastDay, days) {
   const values = [];
   for (let k = 0; k < days; k++) {
-    const v = byDay.get(addDays(lastDay, -k));
+    const v = byDay.get(addDaysStr(lastDay, -k));
     if (v != null) values.push(v);
   }
   return values;

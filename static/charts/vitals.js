@@ -1,6 +1,6 @@
 import { mainPeriod } from "../helpers.js";
 import { makeChart, TIME_SCALE, TIME_SCALE_MINUTE, SERIES_BLUE, SERIES_ORANGE, SERIES_AQUA,
-         groupByDay } from "./common.js";
+         groupByDay, dayBands } from "./common.js";
 import { averageDataset, averageLegend } from "./baseline.js";
 
 // --- Nightly vitals ---
@@ -24,7 +24,8 @@ export function nightlyVitalsRows(periods) {
   });
 }
 
-export function renderNightlyVitals(periods, historyRows, state) {
+// `warningDays` are shaded: the early-warning days (earlywarning.js).
+export function renderNightlyVitals(periods, historyRows, state, warningDays = []) {
   const rows = nightlyVitalsRows(periods);
   const byDay = new Map(rows.map((r) => [r.day, r]));
   const line = (label, field, color, axis, extra = {}) => ({
@@ -42,6 +43,7 @@ export function renderNightlyVitals(periods, historyRows, state) {
 
   makeChart("chart-nightly-vitals", state.charts, {
     type: "line",
+    plugins: [dayBands(warningDays)],
     data: {
       datasets: [
         line("Average HRV", "hrv", HRV_COLOR, "yHrv"),
@@ -147,9 +149,10 @@ export function renderSpo2(spo2, state) {
   });
 }
 
-export function renderTemperature(temperature, state) {
+export function renderTemperature(temperature, state, warningDays = []) {
   makeChart("chart-temp", state.charts, {
     type: "line",
+    plugins: [dayBands(warningDays)],
     data: {
       datasets: [{
         label: "Temp deviation (°C)",

@@ -1,10 +1,12 @@
 // The dashboard's charts, one module per section under charts/: common.js
 // (Chart.js defaults and shared parts), baseline.js (the trailing averages),
-// cards.js, scores.js, sleep.js (with sleepdebt.js), vitals.js, correlation.js, events.js,
+// cards.js (with earlywarning.js), scores.js, sleep.js (with sleepdebt.js), vitals.js, correlation.js, events.js,
 // stress.js and activity.js. This module only draws them all for the selected
 // range.
 import { SERIES_BLUE, SERIES_ORANGE, SERIES_AQUA } from "./charts/common.js";
-import { renderCards } from "./charts/cards.js";
+import { renderCards, renderHealthWarning } from "./charts/cards.js";
+import { earlyWarnings } from "./charts/earlywarning.js";
+import { rangeDays, valuesByDay } from "./charts/common.js";
 import { renderScores, renderSleepQuality, renderContributorHeatmap,
          READINESS_CONTRIBUTORS, SLEEP_CONTRIBUTORS } from "./charts/scores.js";
 import { renderStageDurations, renderBedtimeWake, renderSleepDebt } from "./charts/sleep.js";
@@ -28,6 +30,16 @@ export function renderAll(data, hrData, state) {
 
   renderCards(data, history, nightlyVitalsRows(periods), vitalsHistory);
 
+  // Each signal by day, reaching WARNING_BASELINE_DAYS before the range.
+  const warnings = earlyWarnings({
+    temperature_deviation: valuesByDay(past("temperature"), (r) => r.temperature_deviation),
+    average_hrv: valuesByDay(vitalsHistory, (r) => r.hrv),
+    lowest_heart_rate: valuesByDay(vitalsHistory, (r) => r.lowest),
+    average_breath: valuesByDay(vitalsHistory, (r) => r.breath),
+  }, rangeDays(state.rangeStart, state.rangeEnd));
+  const warningDays = warnings.map((w) => w.day);
+  renderHealthWarning(warnings, state.rangeEnd);
+
   renderScores(readiness, sleep, activity, history, state);
   renderContributorHeatmap("heatmap-readiness", readiness, READINESS_CONTRIBUTORS, state);
   renderContributorHeatmap("heatmap-sleep", sleep, SLEEP_CONTRIBUTORS, state);
@@ -36,7 +48,7 @@ export function renderAll(data, hrData, state) {
   renderStageDurations(periods, state);
   renderBedtimeWake(periods, state);
   renderSleepDebt(state.history?.sleepPeriods ?? periods, past("sleep"), state);
-  renderNightlyVitals(periods, vitalsHistory, state);
+  renderNightlyVitals(periods, vitalsHistory, state, warningDays);
   renderBedtimeScore(periods, sleep, state);
   renderWeekdayAverages([
     { label: "Readiness", records: readiness, color: SERIES_AQUA },
@@ -53,7 +65,7 @@ export function renderAll(data, hrData, state) {
   renderSteps(activity, past("activity"), state);
 
   renderSpo2(spo2, state);
-  renderTemperature(temperature, state);
+  renderTemperature(temperature, state, warningDays);
   renderHeartRate(hrData, state);
   renderResilience(resilience, state);
   renderCardioAge(cardiovascular_age, state);

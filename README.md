@@ -23,6 +23,11 @@ frontend (Chart.js) over a JSON API.
   curves overlaid on the hypnogram
 - **Personal baselines** — each card shows how the latest value compares with
   the 28 days before it, and the daily charts carry a dashed 7-day moving average
+- **Early warning** — flags the days when two or more of temperature deviation,
+  nightly HRV, lowest heart rate and respiratory rate move 1.5 SD or more the
+  unwelcome way from the 28 days before: a banner under the header and shaded
+  days on the charts, and the advice is told about them. A "different from
+  usual" notice, not a diagnosis
 - Incremental sync (only fetches dates not yet stored locally)
 - **Advice** — analyzes the last 14 days with the `claude` CLI and shows a
   health summary in Japanese or English (the JA/EN toggle in the header picks

@@ -313,6 +313,18 @@ footer table td { padding: 2px 12px 2px 0; }
 .sync-freshness.stale { color: var(--yellow); background: #eab3081a; }
 .sync-freshness.very-stale { color: var(--red); background: #ef44441a; }
 
+/* Early warning (charts/cards.js renderHealthWarning) */
+.health-warning {
+  padding: 6px 10px;
+  margin: 2px 0 8px;
+  border: 1px solid var(--yellow);
+  border-radius: 6px;
+  background: #eab3081a;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 /* CSV export button */
 #csv-btn {
   padding: 6px 14px;
