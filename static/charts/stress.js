@@ -1,5 +1,5 @@
 import { formatDuration } from "../helpers.js";
-import { NARROW, makeChart, TIME_SCALE, SERIES_AQUA } from "./common.js";
+import { NARROW, makeChart, TIME_SCALE, SERIES_AQUA, dayTints, renderTintKey } from "./common.js";
 import { averageDataset, averageLegend } from "./baseline.js";
 
 // Oura reports stress_high and recovery_high in seconds (in 15-minute steps);
@@ -11,50 +11,11 @@ export const stressMinutes = (r) => {
 const recoveryMinutes = (r) => (r.recovery_high == null ? null : r.recovery_high / 60);
 
 const STRESS_COLOR = "#ef4444";
-const DAY_MS = 24 * 60 * 60 * 1000;
 // Tints behind the bars for Oura's day_summary; "normal" days stay plain.
 const DAY_SUMMARY_TINTS = {
   stressful: { color: "#ef444426", label: "stressful" },
   restored: { color: SERIES_AQUA + "33", label: "restored" },
 };
-
-// Paints each day's column of the plot in its day_summary tint, under the
-// bars and the grid.
-function daySummaryBackground(summaries) {
-  return {
-    id: "daySummaryBackground",
-    beforeDraw(chart) {
-      const { ctx, chartArea, scales: { x } } = chart;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
-      ctx.clip();
-      for (const [ms, summary] of summaries) {
-        const tint = DAY_SUMMARY_TINTS[summary];
-        if (!tint) continue;
-        const left = x.getPixelForValue(ms - DAY_MS / 2);
-        const right = x.getPixelForValue(ms + DAY_MS / 2);
-        ctx.fillStyle = tint.color;
-        ctx.fillRect(left, chartArea.top, right - left, chartArea.height);
-      }
-      ctx.restore();
-    },
-  };
-}
-
-function renderDaySummaryNote(id) {
-  const note = document.getElementById(id);
-  if (!note) return;
-  note.replaceChildren("background:", ...Object.values(DAY_SUMMARY_TINTS).map(({ color, label }) => {
-    const item = document.createElement("span");
-    item.className = "day-summary-key";
-    const swatch = document.createElement("span");
-    swatch.className = "day-summary-swatch";
-    swatch.style.background = color;
-    item.append(swatch, label);
-    return item;
-  }));
-}
 
 // High-stress minutes above the axis and high-recovery minutes below it, on a
 // background that marks the days Oura summarised as stressful or restored.
@@ -66,7 +27,7 @@ export function renderStressRecovery(stress, history, state) {
   };
   const summaries = new Map(stress.map((r) => [Date.parse(r.day), r.day_summary]));
   const minutesLabel = (v) => (v == null ? "—" : formatDuration(Math.abs(v) * 60));
-  renderDaySummaryNote("stress-day-note");
+  renderTintKey("stress-day-note", Object.values(DAY_SUMMARY_TINTS));
 
   makeChart("chart-stress", state.charts, {
     type: "bar",
@@ -117,6 +78,7 @@ export function renderStressRecovery(stress, history, state) {
         },
       },
     },
-    plugins: [daySummaryBackground(summaries)],
+    plugins: [dayTints(new Map([...summaries].flatMap(([ms, summary]) =>
+      DAY_SUMMARY_TINTS[summary] ? [[ms, DAY_SUMMARY_TINTS[summary].color]] : [])))],
   });
 }
