@@ -15,8 +15,9 @@
   速い。新規生成は README.md の手順で（python の `bcrypt` モジュールは入っていない）
 - 動作確認は本番 `oura.db` を避け、`YESOD_SQLITE_DATABASE` に複製を指定する
 - `static/*` と `index.html` は `Cache-Control: no-cache` で配信している
-  （`Application.revalidating`）ので、サーバ稼働中に編集しても通常リロードで反映される。
-  `staticDevel` は起動時に ETag を計算し、以後 mtime が変わったファイルは ETag を外して
-  Last-Modified で再検証する（再起動するまでそのファイルは秒単位の mtime 頼み）。
-  1 年 max-age 時代の古いブラウザキャッシュが残っていれば一度だけ `Ctrl+Shift+R`
+  （`StaticETag.revalidatingStatic`）ので、サーバ稼働中に編集しても、ブランチを切り替えても
+  通常リロードで反映される。ETag はファイルの mtime とサイズが変わるたびに中身から計算し直す。
+  yesod-static の `static` / `staticDevel` には戻さない（`staticDevel` は mtime の基準を
+  初回リクエスト時に取るため、起動後〜初回リクエストの間に変わったファイルを古い中身の
+  ETag で配り、ブラウザに古いモジュールが固定される。2026-12-05 に実際に起きた）
 

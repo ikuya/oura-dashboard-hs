@@ -9,7 +9,7 @@ import Import
 -- | Serve the dashboard's static index.html.
 --
 -- @no-cache@ for the same reason as the modules it loads (see
--- @Application.revalidating@): without it the browser may heuristically reuse
+-- @StaticETag@): without it the browser may heuristically reuse
 -- a stale copy from its Last-Modified.
 getHomeR :: Handler ()
 getHomeR = do

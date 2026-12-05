@@ -31,8 +31,6 @@ import Language.Haskell.TH.Syntax           (qLocation)
 import Network.HTTP.Client.TLS              (getGlobalManager)
 import Network.Wai (Middleware)
 import Network.Wai.Middleware.AddHeaders    (addHeaders)
-import WaiAppStatic.Types                   (MaxAge (NoCache), ssMaxAge)
-import Yesod.Static                         (Static (..))
 import Network.Wai.Handler.Warp             (Settings, defaultSettings,
                                              defaultShouldDisplayException,
                                              runSettings, setHost,
@@ -48,6 +46,7 @@ import System.Log.FastLogger                (toLogStr)
 import Advice (newAdviceJobs)
 import LoginThrottle (newLoginThrottle)
 import KeyedCache (newKeyedCache)
+import StaticETag (revalidatingStatic)
 import qualified Yesod.Core.Types as YT
 import Logging (newAppLog, newAppLoggerSet, newTimestamp)
 import Handler.Common
@@ -60,21 +59,6 @@ import Handler.Advice
 -- of the call to mkYesodData which occurs in Foundation.hs. Please see the
 -- comments there for more details.
 mkYesodDispatch "App" resourcesApp
-
--- | Serve static files with @Cache-Control: no-cache@ instead of yesod-static's
--- one-year max-age. The frontend is plain ES modules imported by fixed URLs
--- (@./charts.js@), so nothing busts that cache: after a deploy the browser
--- kept running the old modules against the new index.html until a hard
--- reload. With no-cache it revalidates each file by ETag and gets a 304 when
--- nothing changed.
---
--- Always 'staticDevel', never 'static': the latter hashes the files once at
--- startup, so an edit made while the server runs kept the old ETag and every
--- revalidation answered 304 with the stale module. 'staticDevel' also hashes
--- at startup but drops the ETag of a file whose mtime has changed since, so
--- that file is revalidated by Last-Modified until the next restart.
-revalidating :: Static -> Static
-revalidating (Static settings) = Static settings { ssMaxAge = NoCache }
 
 -- | This function allocates resources (such as a database connection pool),
 -- performs initialization and returns a foundation datatype value. This is also
@@ -103,7 +87,8 @@ makeFoundation appSettings = do
     appAccessLoggerSet <- case appAccessLogFile appSettings of
         Nothing -> return loggerSet'
         path    -> newAppLoggerSet path
-    appStatic <- revalidating <$> staticDevel (appStaticDir appSettings)
+    -- No-cache, with an ETag that follows each file's content (StaticETag).
+    appStatic <- revalidatingStatic (appStaticDir appSettings)
 
     -- No test override in production; the sync handler builds a real client.
     let appOuraClientOverride = Nothing
