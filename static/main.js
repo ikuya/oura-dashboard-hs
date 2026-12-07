@@ -33,6 +33,7 @@ const state = {
   sleepDay: null,     // selected night; null means "the latest one loaded"
   sleepPeriodId: null, // selected period within that night; null means the main sleep
   nextDay: { cause: "steps", outcome: "readiness" }, // Next-Day Effects selection
+  latestVo2Max: null, // the newest VO2 Max record up to the range's end, however old
   monthly: null,      // /api/monthly, fetched once and again after a sync
   monthlyView: "scores",
   hrDate: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; })(),
@@ -94,11 +95,13 @@ async function loadData() {
   setStatus("Loading...");
 
   try {
-    const [metricsRes, hrRes, sleepRes, eventsRes] = await Promise.all([
+    const [metricsRes, hrRes, sleepRes, eventsRes, vo2Res] = await Promise.all([
       apiFetch(`/api/metrics?start=${historyStart}&end=${end}`),
       apiFetch(`/api/heartrate?start=${hrStart}&end=${hrEnd}`),
       apiFetch(`/api/sleep_periods?start=${historyStart}&end=${end}`),
       apiFetch(`/api/events?start=${historyStart}&end=${end}`),
+      // Measured so rarely that the latest one is often older than the range.
+      apiFetch(`/api/metrics/vo2_max?start=2020-01-01&end=${end}`),
     ]);
 
     if (!metricsRes.ok) throw new Error(`Metrics fetch failed: ${metricsRes.status}`);
@@ -115,6 +118,7 @@ async function loadData() {
     state.history = { metrics: metricsHistory, sleepPeriods: sleepHistory };
     state.sleepPeriods = sleepHistory.filter(inRange);
     state.events = events;
+    state.latestVo2Max = vo2Res.ok ? (await vo2Res.json()).at(-1) ?? null : null;
 
     renderAll(data, hrData, state);
     renderSleepStages();

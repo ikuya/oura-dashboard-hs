@@ -291,6 +291,40 @@ export function renderResilience(resilience, state) {
   });
 }
 
+// Oura measures VO2 Max only now and then (often months apart), so a range
+// usually holds a few points or none. The x axis spans the whole range rather
+// than the points, and the note names the latest measurement even when it is
+// older than the range.
+export function renderVo2Max(vo2Max, latest, state) {
+  const note = document.getElementById("vo2-note");
+  if (note) {
+    note.textContent = !latest ? "no measurement yet"
+      : `${vo2Max.length ? "" : "none in this range · "}latest ${latest.vo2_max} (${latest.day})`;
+  }
+  makeChart("chart-vo2", state.charts, {
+    type: "line",
+    data: {
+      datasets: [{
+        label: "VO2 Max",
+        data: vo2Max.map((r) => ({ x: r.day, y: r.vo2_max ?? r.score ?? null })),
+        borderColor: SERIES_AQUA,
+        backgroundColor: SERIES_AQUA,
+        tension: 0.3,
+        spanGaps: true,
+        pointRadius: 4,
+      }],
+    },
+    options: {
+      responsive: true,
+      scales: {
+        x: { ...TIME_SCALE, min: state.rangeStart, max: state.rangeEnd },
+        y: { grace: "10%", grid: { color: "#2a2d3a" } },
+      },
+      plugins: { legend: { display: false } },
+    },
+  });
+}
+
 export function renderCardioAge(cardiovascular_age, state) {
   makeChart("chart-cardio", state.charts, {
     type: "line",

@@ -36,6 +36,7 @@ const DAILY_COLUMNS = [
   ...RESILIENCE_CONTRIBUTORS.map(({ key }) =>
     [`resilience_${key}`, "resilience", (r) => r.contributors?.[key]]),
   ["vascular_age", "cardiovascular_age", (r) => r.vascular_age ?? r.score],
+  ["vo2_max", "vo2_max", (r) => r.vo2_max ?? r.score],
   ...[["readiness", READINESS_CONTRIBUTORS], ["sleep", SLEEP_CONTRIBUTORS]].flatMap(([metric, contributors]) =>
     contributors.map(({ key }) => [`${metric}_${key}`, metric, (r) => r.contributors?.[key]])),
 ];

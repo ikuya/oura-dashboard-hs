@@ -11,7 +11,7 @@ import { renderScores, renderSleepQuality, renderContributorHeatmap,
          READINESS_CONTRIBUTORS, SLEEP_CONTRIBUTORS } from "./charts/scores.js";
 import { renderStageDurations, renderBedtimeWake, renderSleepDebt } from "./charts/sleep.js";
 import { nightlyVitalsRows, renderNightlyVitals, renderSpo2, renderTemperature,
-         renderHeartRate, renderResilience, renderCardioAge } from "./charts/vitals.js";
+         renderHeartRate, renderResilience, renderCardioAge, renderVo2Max } from "./charts/vitals.js";
 import { renderBedtimeScore, renderWeekdayAverages, renderNextDay } from "./charts/correlation.js";
 import { renderEventTimeline, renderTagEffects } from "./charts/events.js";
 import { renderStressRecovery } from "./charts/stress.js";
@@ -22,7 +22,7 @@ import { renderActivityBreakdown, renderSteps } from "./charts/activity.js";
 export function renderAll(data, hrData, state) {
   const { sleep = [], readiness = [], activity = [], stress = [],
           spo2 = [], temperature = [], resilience = [],
-          cardiovascular_age = [] } = data;
+          cardiovascular_age = [], vo2_max = [] } = data;
   const history = state.history?.metrics ?? data;
   const past = (metric) => history[metric] ?? [];
   const periods = state.sleepPeriods ?? [];
@@ -69,4 +69,5 @@ export function renderAll(data, hrData, state) {
   renderHeartRate(hrData, state);
   renderResilience(resilience, state);
   renderCardioAge(cardiovascular_age, state);
+  renderVo2Max(vo2_max, state.latestVo2Max, state);
 }
