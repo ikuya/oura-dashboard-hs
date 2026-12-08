@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Oura Dashboard</title>
+  <!-- The dashboard is dark only: it is mostly read at night. -->
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0f1117" />
+  <!-- /static needs the session, which a manifest is fetched without unless asked. -->
+  <link rel="manifest" href="/static/manifest.json" crossorigin="use-credentials" />
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="/static/style.css" />
   <script src="/static/vendor/chart-4.5.1.umd.min.js"></script>
   <script src="/static/vendor/luxon-3.7.2.min.js"></script>

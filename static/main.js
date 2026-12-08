@@ -9,6 +9,7 @@ import { BASELINE_DAYS, AVERAGE_DAYS } from "./charts/baseline.js";
 import { SLEEP_DEBT_DAYS, REGULARITY_DAYS } from "./charts/sleepdebt.js";
 import { WARNING_BASELINE_DAYS } from "./charts/earlywarning.js";
 import { dailyCsvRows, downloadCsv } from "./export.js";
+import { parseViewState, formatViewState, MAX_CUSTOM_DAYS } from "./viewstate.js";
 import { t, getLang, setLang, LANGS, adviceErrorText, applyStaticTexts } from "./i18n.js";
 
 // Shared across advice IIFEs
@@ -37,6 +38,28 @@ const state = {
   monthlyView: "scores",
   hrDate: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; })(),
 };
+
+// --- View state in the URL ---
+// The newest night loaded, which the hash leaves out (see viewstate.js).
+const latestNight = () => state.sleepPeriods.map((p) => p.day).sort().at(-1);
+
+// Replaces rather than pushes, so the back gesture is not filled with every
+// range looked at. history.state is kept for the full-screen chart.
+function saveViewState() {
+  const hash = formatViewState(state, latestNight());
+  if (hash !== location.hash) {
+    history.replaceState(history.state, "", `${location.pathname}${location.search}${hash}`);
+  }
+}
+
+function restoreViewState() {
+  Object.assign(state, parseViewState(location.hash));
+  state.sleepPeriodId = null;
+  const active = state.customRange
+    ? document.getElementById("range-custom-btn")
+    : document.querySelector(`.range-btns button[data-days="${state.days}"]`);
+  markRangeButton(active);
+}
 
 // --- Sync freshness ---
 function renderSyncFreshness(status) {
@@ -79,6 +102,7 @@ async function loadSyncStatus() {
 
 // --- Main load ---
 async function loadData() {
+  saveViewState();
   const { start, end } = state.customRange ?? { start: daysAgoStr(state.days), end: todayStr() };
   // The baselines need history before the range: the card compares the last
   // day with the BASELINE_DAYS before it, the moving average at the range's
@@ -205,10 +229,7 @@ document.querySelectorAll(".range-btns button[data-days]").forEach((btn) => {
   });
 });
 
-// A range picked by hand. The charts load every sleep period in it with its
-// 5-minute series, so it is capped at a year; the Monthly Averages chart
-// covers longer spans.
-const MAX_CUSTOM_DAYS = 366;
+// A range picked by hand, up to MAX_CUSTOM_DAYS.
 
 customBtn.addEventListener("click", () => {
   const opening = customForm.classList.contains("hidden");
@@ -380,6 +401,7 @@ document.getElementById("hr-next-day").addEventListener("click", () => {
     renderTabs(periods, period);
     rangeLabel.textContent = periodRangeLabel(period);
     renderHypnogram(period, state);
+    saveViewState();
   }
 
   function step(delta) {
@@ -446,6 +468,9 @@ document.getElementById("hr-next-day").addEventListener("click", () => {
     document.body.classList.remove("chart-expanded");
     setButton(expanded, false);
     expanded = null;
+    // The entry returned to has the hash from before the card was opened; a
+    // night picked on the open card is still the view.
+    saveViewState();
   }
 
   for (const card of document.querySelectorAll(".chart-card")) {
@@ -926,7 +951,15 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
 });
 
 // --- Init ---
+restoreViewState();
 loadData();
+// A hash edited or pasted into the same tab. Our own writes use replaceState,
+// which fires nothing, so a differing hash really is a new view.
+window.addEventListener("hashchange", () => {
+  if (location.hash === formatViewState(state, latestNight())) return;
+  restoreViewState();
+  loadData();
+});
 // A tab left open would otherwise keep showing the age it had at load time.
 setInterval(() => {
   loadSyncStatus();
