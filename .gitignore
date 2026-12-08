@@ -8,6 +8,8 @@ config/client_session_key.aes
 oura.db
 oura.db-shm
 oura.db-wal
+# Files set aside while restoring a backup (README)
+restore-aside/
 log/
 backup/
 nohup.out

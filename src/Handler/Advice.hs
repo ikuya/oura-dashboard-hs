@@ -4,8 +4,6 @@
 {-# LANGUAGE TypeFamilies      #-}
 
 -- | Advice endpoints.
--- /api/advice/<seg> is served by getAdviceJobR, which treats seg == "history"
--- as the history-list endpoint and anything else as a job id.
 module Handler.Advice where
 
 import Import
@@ -91,15 +89,9 @@ startJob prompt period comparison save = do
             (\out -> runSqlPool (save out) (appConnPool app))
     sendStatusJSON status202 (A.object ["job_id" A..= jid, "status" A..= ("queued" :: Text)])
 
--- GET /api/advice/<seg> — history list when seg == "history", else job status.
+-- GET /api/advice/<job_id> — job status.
 getAdviceJobR :: Text -> Handler Value
-getAdviceJobR seg = do
-    if seg == "history"
-        then adviceHistoryList
-        else adviceJobStatus seg
-
-adviceJobStatus :: Text -> Handler Value
-adviceJobStatus jid = do
+getAdviceJobR jid = do
     app <- getYesod
     mjob <- liftIO $ Advice.getJob (appAdviceJobs app) jid
     case mjob of
@@ -121,8 +113,8 @@ adviceJobStatus jid = do
                 _         -> sendStatusJSON status202 (A.object base)
 
 -- GET /api/advice/history
-adviceHistoryList :: Handler Value
-adviceHistoryList = do
+getAdviceHistoryR :: Handler Value
+getAdviceHistoryR = do
     zone <- getsYesod (appTimeZone . appSettings)
     dates <- runDB (Db.getAdviceDates zone)
     returnJson dates
