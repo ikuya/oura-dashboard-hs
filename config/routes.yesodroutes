@@ -19,6 +19,7 @@
 /api/heartrate        HeartrateR    GET
 /api/sleep_periods    SleepPeriodsR GET
 /api/events           EventsR       GET
+/api/workout_heartrate WorkoutHeartrateR GET
 
 -- Sync
 /api/sync/status SyncStatusR GET

@@ -69,6 +69,7 @@ Oura Ring が計測した生体データ（睡眠・準備度・活動量・ス�
 /api/heartrate
 /api/sleep_periods         睡眠段階チャート用（必要フィールドのみ返す）
 /api/events                タグ・ワークアウト・セッション（kind ごと）
+/api/workout_heartrate     ワークアウトごとの平均心拍
 /api/sync  /api/sync/status
 /api/advice/history/#Text  ?at=<saved_at> でその日の特定の 1 件（順序上 advice/#Text より先に定義）
 /api/advice                POST でジョブ投入

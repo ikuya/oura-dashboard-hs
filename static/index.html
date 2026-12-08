@@ -65,6 +65,7 @@
       <div class="card-value score-neutral" id="card-activity">—</div>
       <div class="card-sub" id="card-activity-date"></div>
       <div class="card-delta" id="card-activity-delta"></div>
+      <div class="card-drag" id="card-activity-drag"></div>
     </div>
     <div class="card">
       <div class="card-label">Stress (high)</div>
@@ -229,6 +230,33 @@
     </div>
   </div>
 
+  <!-- Workouts: how much, how hard, and what followed -->
+  <div class="chart-row two-col">
+    <div class="chart-card">
+      <h2>Workouts per Week
+        <span style="font-weight:400;text-transform:none;letter-spacing:0;">
+          <span id="workout-measures" class="chart-mode-btns"></span>
+          <span id="workout-weeks-note" class="chart-note"></span>
+        </span>
+      </h2>
+      <div class="chart-box"><canvas id="chart-workout-weeks"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h2>Heart Rate during Workouts
+        <span class="chart-note" style="text-transform:none;letter-spacing:0;">mean per workout</span>
+      </h2>
+      <div class="chart-box"><canvas id="chart-workout-hr"></canvas></div>
+    </div>
+  </div>
+  <div class="chart-row">
+    <div class="chart-card">
+      <h2>Recovery after Consecutive Workout Days
+        <span class="chart-note" style="text-transform:none;letter-spacing:0;">mean next morning; grey: fewer than 3 mornings</span>
+      </h2>
+      <div id="workout-recovery" class="tag-effects"></div>
+    </div>
+  </div>
+
   <!-- Stress + SpO2 -->
   <div class="chart-row two-col">
     <div class="chart-card">
@@ -260,6 +288,17 @@
     <div class="chart-card">
       <h2>Activity by Intensity / Sedentary Time</h2>
       <div class="chart-box"><canvas id="chart-activity-breakdown"></canvas></div>
+    </div>
+  </div>
+
+  <!-- When in the day the moving and the sitting happen -->
+  <div class="chart-row">
+    <div class="chart-card">
+      <h2>Daily Activity Rhythm</h2>
+      <div class="heatmap-legend"></div>
+      <div class="heatmap rhythm" id="activity-rhythm"></div>
+      <div class="heatmap-detail" id="activity-rhythm-detail"></div>
+      <div class="chart-note" id="activity-rhythm-note"></div>
     </div>
   </div>
 
