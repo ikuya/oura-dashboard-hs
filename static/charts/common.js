@@ -177,7 +177,7 @@ export function lineDataset(label, records, color, value = (r) => r.score) {
   };
 }
 
-export { addDaysStr, rangeDays } from "./days.js";
+export { addDaysStr, rangeDays, valuesByDay } from "./days.js";
 
 // Shades each of `days` (whole days, on a TIME_SCALE x axis) behind the data,
 // for marking the early-warning days. Passed in a chart config's `plugins`.
@@ -238,13 +238,6 @@ export function renderTintKey(id, tints) {
     swatch.style.background = color;
     item.append(swatch, label);
     return item;
-  }));
-}
-
-export function valuesByDay(records, value) {
-  return new Map(records.flatMap((r) => {
-    const v = value(r);
-    return v == null ? [] : [[r.day, v]];
   }));
 }
 
