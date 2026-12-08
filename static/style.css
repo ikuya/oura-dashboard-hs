@@ -247,7 +247,7 @@ body.chart-expanded { overflow: hidden; }
 .heatmap-swatch { width: 14px; height: 10px; border-radius: 2px; }
 
 /* Daily activity rhythm (charts/activity.js renderActivityRhythm) */
-.rhythm { --heatmap-label-width: 56px; }
+.rhythm { --heatmap-label-width: 68px; }
 .rhythm-grid { column-gap: 1px; }
 /* The rows can be thinner than the text, which then spills over its blanks. */
 .rhythm-label { overflow: visible; line-height: 1; }
