@@ -55,6 +55,7 @@ stubClientWithSleep ref daily heartrate sleepPeriods = OuraClient
     , getDailyResilience        = rec "resilience" daily
     , getDailyCardiovascularAge = rec "cardiovascular_age" daily
     , getVO2Max                 = rec "vo2_max" daily
+    , getSleepTime              = rec "sleep_time" daily
     , getHeartrate              = rec "heartrate" heartrate
     , getSleepPeriods           = rec "sleep_periods" sleepPeriods
     , getEvents                 = \kind -> rec (eventKindName kind) []
@@ -90,7 +91,7 @@ stubClientPure :: OuraClient
 stubClientPure = OuraClient
     { getDailySleep = c, getDailyReadiness = c, getDailyActivity = c
     , getDailyStress = c, getDailySpo2 = c, getDailyResilience = c
-    , getDailyCardiovascularAge = c, getVO2Max = c, getHeartrate = c
+    , getDailyCardiovascularAge = c, getVO2Max = c, getSleepTime = c, getHeartrate = c
     , getSleepPeriods = c, getEvents = const c }
   where c _ = return []
 
@@ -173,6 +174,7 @@ spec = do
         it "resilience unknown" $ extractScore Resilience (obj ["level" .= ("unknown" :: Text)]) `shouldBe` Nothing
         it "cardiovascular_age" $ extractScore CardiovascularAge (obj ["vascular_age" .= (35 :: Int)]) `shouldBe` n 35
         it "temperature deviation" $ extractScore Temperature (obj ["temperature_deviation" .= (0.2 :: Double)]) `shouldBe` n 0.2
+        it "sleep_time has no score" $ extractScore SleepTime (obj ["recommendation" .= ("earlier_bedtime" :: Text)]) `shouldBe` Nothing
         it "vo2_max has no score" $ extractScore VO2Max (obj ["vo2_max" .= (45 :: Int)]) `shouldBe` Nothing
 
     describe "sync_daily_metric" $ do

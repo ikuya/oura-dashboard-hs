@@ -21,7 +21,7 @@ syncStubClient = OuraClient
         [ A.object ["day" .= ("2024-01-10" :: Text), "score" .= (80 :: Int)] ]
     , getDailyReadiness = e, getDailyActivity = e, getDailyStress = e
     , getDailySpo2 = e, getDailyResilience = e, getDailyCardiovascularAge = e
-    , getVO2Max = e, getHeartrate = e, getSleepPeriods = e, getEvents = const e }
+    , getVO2Max = e, getSleepTime = e, getHeartrate = e, getSleepPeriods = e, getEvents = const e }
   where e _ = return []
 
 spec :: Spec

@@ -63,7 +63,7 @@ import DateText                   (DateRange (..), DayText (..), addDaysT,
 import Db
 import EarlyWarning               (Signal (..), allSignals, baselineDays,
                                    earlyWarnings, signalName, zThreshold)
-import Json                       (jsonDouble, jsonText, jsonLookup)
+import Json                       (jsonDouble, jsonInt, jsonText, jsonLookup)
 import Language                   (Language (..))
 import Metric                     (DailyMetric (..), EventKind (..),
                                    allEventKinds, dailyMetricName,
@@ -180,7 +180,8 @@ adviceSystemPrompt lang previous = intercalate "\n" $
 -- follow-up prompts.
 dataDescription :: [Text]
 dataDescription =
-    [ "The user provides the last " <> tshow adviceDays <> " days of Oura Ring data (sleep, readiness, activity, stress, blood oxygen, temperature deviation, resilience, VO2 Max and cardiovascular age)."
+    [ "The user provides the last " <> tshow adviceDays <> " days of Oura Ring data (sleep, readiness, activity, stress, blood oxygen, temperature deviation, resilience, VO2 Max, cardiovascular age and recommended bedtime)."
+    , "`sleep_time` is Oura's advice on when to go to bed: `recommendation`, and `bedtime_window` (clock times) when it has worked one out, which is often not the case."
     , "`sleep_periods` holds each day's actual time in each sleep stage, in seconds, summing that day's main sleep and its naps."
     , "`bedtime_start` (into bed), `sleep_onset` (fell asleep) and `bedtime_end` (woke up) are the clock times of that day's main sleep (local time where it was recorded, HH:MM). `naps` is the number of naps and `nap_time_in_bed` their total time in bed, in seconds."
     , "`average_hrv` (mean overnight HRV, ms), `lowest_heart_rate` (bpm), `average_heart_rate` (bpm) and `average_breath` (breaths per minute) are also from that day's main sleep."
@@ -227,8 +228,25 @@ extractKeyFields metric row =
                 , ("temperature_trend_deviation", g "temperature_trend_deviation") ]
             Resilience        -> [("level", g "level"), ("contributors", g "contributors")]
             CardiovascularAge -> [("vascular_age", g "vascular_age")]
+            SleepTime         ->
+                [ ("recommendation", g "recommendation")
+                , ("bedtime_window", bedtimeWindow row) ]
             VO2Max            -> []
     in A.Object (KM.fromList (base ++ extra))
+
+-- | Oura's recommended bedtime as clock times, @{"from": "22:45", "to":
+-- "23:45"}@, or null when it gave none. The record holds seconds from
+-- midnight, negative before it.
+bedtimeWindow :: A.Value -> A.Value
+bedtimeWindow row = fromMaybe A.Null $ do
+    optimal <- jsonLookup "optimal_bedtime" row
+    from <- clock <$> (jsonInt =<< jsonLookup "start_offset" optimal)
+    to   <- clock <$> (jsonInt =<< jsonLookup "end_offset" optimal)
+    return (A.object ["from" A..= from, "to" A..= to])
+  where
+    midnight = UTCTime (fromGregorian 2000 1 1) 0
+    clock seconds = formatTime defaultTimeLocale "%H:%M"
+                        (addUTCTime (fromIntegral seconds) midnight)
 
 -- | The stage durations of a sleep period, in seconds.
 sleepDurationFields :: [Text]

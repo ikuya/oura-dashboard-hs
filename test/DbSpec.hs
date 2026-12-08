@@ -408,7 +408,7 @@ spec = do
                 A.Object o ->
                     sort (KM.keys o) `shouldBe` sort
                         [ "sleep", "readiness", "activity", "stress", "spo2"
-                        , "resilience", "cardiovascular_age", "vo2_max"
+                        , "resilience", "cardiovascular_age", "vo2_max", "sleep_time"
                         , "temperature", "heartrate", "sleep_periods"
                         , "tags", "workouts", "sessions" ]
                 _ -> expectationFailure "status is not an object"

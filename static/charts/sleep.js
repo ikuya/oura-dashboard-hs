@@ -2,6 +2,7 @@ import { formatDuration, mainPeriod, recordedZone } from "../helpers.js";
 import { makeChart, TIME_SCALE, TIME_SCALE_MINUTE, SERIES_ORANGE, groupByDay } from "./common.js";
 import { SLEEP_DEBT_DAYS, REGULARITY_DAYS, DEFAULT_SLEEP_TARGET_HOURS, SLEEP_TARGET_CHOICES,
          asleepByDay, sleepDebt, clockSpread } from "./sleepdebt.js";
+import { recommendedWindow, bedtimeAgainstWindow, sleepTimeNote } from "./sleeptime.js";
 
 // --- Sleep stages ---
 
@@ -279,11 +280,15 @@ export function bedtimeWakeRows(periods) {
   });
 }
 
-function bedtimeWakeTooltip(row) {
+function bedtimeWakeTooltip(row, recommended) {
   const lines = row.main ? [
     `In bed  ${clockLabel(row.bed)} – ${clockLabel(row.wake)}  (${formatDuration(row.main.time_in_bed)})`,
     `Asleep  ${clockLabel(row.onset)}  (latency ${row.main.latency == null ? "—" : formatDuration(row.main.latency)})`,
   ] : [];
+  if (recommended) {
+    const against = row.main ? `  (${bedtimeAgainstWindow(row.bed, recommended)})` : "";
+    lines.push(`Recommended  ${clockLabel(recommended.from)} – ${clockLabel(recommended.to)}${against}`);
+  }
   for (const n of row.naps) {
     const s = wallClockHours(n.bedtime_start);
     const e = wallClockHours(n.bedtime_end);
@@ -293,7 +298,17 @@ function bedtimeWakeTooltip(row) {
   return lines;
 }
 
-export function renderBedtimeWake(periods, state) {
+// Oura's recommended window is a pale outlined band over each day's bar
+// (against the bars and the card, ΔE 18 or more; scripts/cvd-check.mjs).
+const RECOMMENDED_COLOR = "#e2e4ed";
+
+export function renderBedtimeWake(periods, sleepTime, state) {
+  const windows = new Map(sleepTime.flatMap((r) => {
+    const w = recommendedWindow(r);
+    return w ? [[r.day, w]] : [];
+  }));
+  const note = document.getElementById("bedtime-note");
+  if (note) note.textContent = sleepTimeNote(sleepTime);
   const allRows = bedtimeWakeRows(periods);
   const byDay = new Map(allRows.map((r) => [r.day, r]));
   const rows = allRows.filter((r) => r.main);
@@ -303,7 +318,8 @@ export function renderBedtimeWake(periods, state) {
   // and squash every night.
   // The bounds are snapped to the tick step, or Chart.js adds an off-step tick
   // at each end that crowds its neighbour.
-  const lo = rows.length ? Math.min(...rows.map((r) => r.bed)) - 0.5 : 21;
+  const froms = [...rows.map((r) => r.bed), ...[...windows.values()].map((w) => w.from)];
+  const lo = froms.length ? Math.min(...froms) - 0.5 : 21;
   const hi = rows.length ? Math.max(...rows.map((r) => r.wake)) + 0.5 : 33;
   const step = hi - lo > 12 ? 2 : 1;
   const min = Math.floor(lo / step) * step;
@@ -343,6 +359,16 @@ export function renderBedtimeWake(periods, state) {
           grouped: false,
           order: 1,
         },
+        ...(windows.size === 0 ? [] : [{
+          label: "Recommended bedtime",
+          data: [...windows].map(([day, w]) => ({ x: day, y: [w.from, w.to] })),
+          backgroundColor: RECOMMENDED_COLOR + "40",
+          borderColor: RECOMMENDED_COLOR,
+          borderWidth: 1,
+          borderSkipped: false,
+          grouped: false,
+          order: 0,
+        }]),
         {
           type: "scatter",
           label: "Nap",
@@ -381,7 +407,7 @@ export function renderBedtimeWake(periods, state) {
           filter: (item, _i, items) =>
             item === items.find((it) => byDay.has(it.raw?.x) && it.dataset.type !== "line"),
           callbacks: {
-            label: (ctx) => bedtimeWakeTooltip(byDay.get(ctx.raw.x)),
+            label: (ctx) => bedtimeWakeTooltip(byDay.get(ctx.raw.x), windows.get(ctx.raw.x)),
           },
         },
       },

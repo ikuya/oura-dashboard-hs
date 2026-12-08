@@ -83,6 +83,17 @@ spec = do
                 `shouldBe` ["new-done", "old-queued", "old-running"]
 
     describe "extractKeyFields" $ do
+        it "gives the recommended bedtime as clock times" $
+            extractKeyFields SleepTime (A.object
+                [ "day" A..= ("2023-07-20" :: Text)
+                , "optimal_bedtime" A..= A.object
+                    [ "start_offset" A..= (-4500 :: Int), "end_offset" A..= (1800 :: Int) ] ])
+              `shouldBe` A.object
+                [ "day" A..= ("2023-07-20" :: Text), "score" A..= A.Null
+                , "recommendation" A..= A.Null
+                , "bedtime_window" A..= A.object
+                    [ "from" A..= ("22:45" :: Text), "to" A..= ("00:30" :: Text) ] ]
+
         it "keeps the breathing disturbance index of an SpO2 row" $
             field "breathing_disturbance_index"
                 (extractKeyFields Spo2 (A.object

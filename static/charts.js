@@ -46,7 +46,7 @@ export function renderAll(data, hrData, state) {
   renderSleepQuality(sleep, readiness, state);
 
   renderStageDurations(periods, state);
-  renderBedtimeWake(periods, state);
+  renderBedtimeWake(periods, data.sleep_time ?? [], state);
   renderSleepDebt(state.history?.sleepPeriods ?? periods, past("sleep"), state);
   renderNightlyVitals(periods, vitalsHistory, state, warningDays);
   renderBedtimeScore(periods, sleep, state);
