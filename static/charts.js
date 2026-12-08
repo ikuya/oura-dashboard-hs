@@ -15,7 +15,7 @@ import { nightlyVitalsRows, renderNightlyVitals, renderSpo2, renderTemperature,
 import { renderBedtimeScore, renderWeekdayAverages, renderNextDay } from "./charts/correlation.js";
 import { renderEventTimeline, renderTagEffects } from "./charts/events.js";
 import { renderStressRecovery } from "./charts/stress.js";
-import { renderActivityBreakdown, renderSteps } from "./charts/activity.js";
+import { renderActivityBreakdown, renderSteps, renderActivityRhythm } from "./charts/activity.js";
 import { COMPARE_MODES } from "./charts/compare.js";
 
 // Says on each compared chart what its faint line is.
@@ -73,6 +73,7 @@ export function renderAll(data, hrData, state) {
   renderStressRecovery(stress, past("stress"), state);
   renderActivityBreakdown(activity, past("activity"), state);
   renderSteps(activity, past("activity"), state);
+  renderActivityRhythm(activity, state);
 
   renderSpo2(spo2, state);
   renderTemperature(temperature, state, warningDays);
