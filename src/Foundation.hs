@@ -230,6 +230,7 @@ routeAccess route = case route of
     HeartrateR       -> Api
     SleepPeriodsR    -> Api
     EventsR          -> Api
+    WorkoutHeartrateR -> Api
     SyncStatusR      -> Api
     SyncR            -> Api
     AdviceEntryR _   -> Api

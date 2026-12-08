@@ -20,6 +20,7 @@ import Json (jsonArray, jsonText, jsonLookup)
 import Metric (Metric (..), dailyMetricName, dashboardMetrics,
                metricName, parseDailyMetric, seriesMetrics)
 import qualified Db
+import qualified Workout
 import KeyedCache (cachedFor)
 import qualified Sync
 import Oura (realClient)
@@ -114,6 +115,13 @@ getEventsR = do
     range <- parseRange
     events <- runDB $ Db.getAllEvents range
     returnJson events
+
+-- | The mean heart rate of each workout in the range.
+getWorkoutHeartrateR :: Handler Value
+getWorkoutHeartrateR = do
+    range <- parseRange
+    rows <- runDB $ Workout.getWorkoutHeartrate range
+    returnJson rows
 
 -- Sync -------------------------------------------------------------------
 
