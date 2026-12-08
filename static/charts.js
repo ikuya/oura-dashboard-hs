@@ -1,6 +1,6 @@
 // The dashboard's charts, one module per section under charts/: common.js
 // (Chart.js defaults and shared parts), baseline.js (the trailing averages),
-// cards.js (with earlywarning.js), scores.js, sleep.js (with sleepdebt.js), vitals.js, correlation.js, events.js,
+// cards.js (with earlywarning.js), scores.js, sleep.js (with sleepdebt.js), vitals.js, correlation.js (with stats.js), events.js,
 // stress.js, activity.js and workouts.js (with workoutstats.js). This module only draws them all for the selected
 // range.
 import { SERIES_BLUE, SERIES_ORANGE, SERIES_AQUA } from "./charts/common.js";

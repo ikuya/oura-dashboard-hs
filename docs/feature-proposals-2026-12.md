@@ -178,6 +178,10 @@ Haskell 側は `test/` に揃っているが、フロントにはテストがな
 Haskell の `mainSleepPeriod` と規則を共有しているのに、ずれても気づけない。
 `node --test` で十分で、ビルド工程は増やさない（20・21 の計算もここに置く前提）。
 
+- 対応済み（2026-12-07、issue #13）：7 日移動平均・28 日ベースライン・相関と回帰・曜日平均・
+  `mainPeriod` にテストを追加。`mainPeriod` は Haskell 側と同じケースで固定した。相関の計算は
+  DOM に依存しない `charts/stats.js` に切り出した
+
 ### 31. 小さな保守項目
 
 - `getAdviceJobR` の `"history"` 文字列分岐の解消（f）。
