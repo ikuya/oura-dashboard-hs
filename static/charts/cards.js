@@ -4,6 +4,7 @@ import { READINESS_CONTRIBUTORS, SLEEP_CONTRIBUTORS, lowestContributors } from "
 import { stressMinutes } from "./stress.js";
 import { WARNING_SIGNALS, WARNING_BASELINE_DAYS } from "./earlywarning.js";
 import { addDaysStr, dayWithWeekday } from "./common.js";
+import { longNonWear } from "./rhythm.js";
 
 // --- Today's cards ---
 
@@ -57,6 +58,15 @@ function updateDragNote(prefix, records, contributors) {
     : "";
 }
 
+// A low activity score after hours without the ring may say nothing else.
+function updateNonWearNote(record) {
+  const el = document.getElementById("card-activity-drag");
+  if (el) {
+    el.textContent = longNonWear(record)
+      ? `⚠ Not worn ${(record.non_wear_time / 3600).toFixed(1)} h` : "";
+  }
+}
+
 // `vitals` and `vitalsHistory` are nightlyVitalsRows() of the range and of the
 // longer history.
 export function renderCards(data, history, vitals, vitalsHistory) {
@@ -70,6 +80,7 @@ export function renderCards(data, history, vitals, vitalsHistory) {
   updateDragNote("sleep", sleep, SLEEP_CONTRIBUTORS);
   updateDragNote("readiness", readiness, READINESS_CONTRIBUTORS);
   updateCard("activity", activity, { history: past("activity") });
+  updateNonWearNote(activity.at(-1));
   updateCard("stress", stress, {
     history: past("stress"),
     value: stressMinutes,
