@@ -8,7 +8,46 @@
 -- columns return aeson 'Value's, so the JSON API passes the stored documents
 -- through unchanged. Raw SQL is used where a query relies on
 -- @INSERT OR REPLACE@, @INSERT OR IGNORE@, @substr()@, @date()@ or @GROUP BY@.
-module Db where
+module Db
+    ( nowIso
+      -- * Daily metrics
+    , upsertDailyMetric
+    , getDailyMetrics
+    , getDailyMetricsBulk
+    , groupInOrder
+      -- * Heart rate
+    , upsertHeartrateBatch
+    , retagHeartrateDays
+    , getHeartrate
+      -- * Sleep periods
+    , upsertSleepPeriods
+    , getSleepPeriods
+    , mainSleepPeriod
+    , periodSeconds
+      -- * Tags, workouts and sessions
+    , replaceEvents
+    , getEvents
+    , getAllEvents
+      -- * Long-term series
+    , getMonthlyMeans
+    , getLongTermSeries
+    , getScoreAverages
+      -- * Advice
+    , SavedAdvice (..)
+    , saveAdvice
+    , getAdviceDates
+    , getAdviceBefore
+    , getAdviceAt
+    , getAdviceForDate
+    , Followup (..)
+    , saveFollowup
+    , getFollowups
+      -- * Sync log
+    , updateSyncLog
+    , getLastSyncedDay
+    , getSyncStamps
+    , getSyncStatus
+    ) where
 
 import ClassyPrelude.Yesod
 import qualified Data.Aeson          as A

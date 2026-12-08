@@ -231,9 +231,26 @@ but does not stop the sync.
 
 `BACKUP_DIR` is unset by default, so backups are off unless asked for;
 `run_daily_sync.sh` sets it to `backup/`. Oura can resend everything except
-the advice history, which is what the backups are for. To restore, stop the
-server and copy a backup over `oura.db` (removing `oura.db-wal` and
-`oura.db-shm`).
+the advice history, which is what the backups are for.
+
+To restore, from the project directory, outside the cron sync and advice
+times:
+
+```bash
+sudo systemctl stop oura-dashboard
+mkdir -p restore-aside                       # keep the old files until verified
+mv oura.db oura.db-wal oura.db-shm restore-aside/ 2>/dev/null
+cp backup/oura-YYYY-MM-DD.db oura.db
+python3 -c 'import sqlite3; c = sqlite3.connect("oura.db"); \
+  print(c.execute("pragma integrity_check").fetchone()[0], \
+        c.execute("select count(*) from advice_history").fetchone()[0], "advices")'
+sudo systemctl start oura-dashboard
+```
+
+The `-wal` and `-shm` files must not stay beside the restored copy: they belong
+to the old database. Log in, check the Advice History calendar, press Sync to
+fetch what came after the backup, then delete `restore-aside/`. Advice saved
+after the backup was taken is lost.
 
 ## Scheduled Advice
 

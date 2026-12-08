@@ -312,17 +312,17 @@ Oura の心拍 API はタイムスタンプを UTC（`...Z`）で返し、`day` 
 
 心拍チャートの横軸は、引き続きブラウザのタイムゾーン。心拍 API のタイムスタンプは UTC だけで記録地のオフセットを持たないため。日本にいる間は `TIMEZONE` と一致する。
 
-### f) 低: advice ルートが URL の文字列比較で分岐している
+### f) 解消済み: advice ルートが URL の文字列比較で分岐している
 
-`/api/advice/#Text`（`AdviceJobR`）が `"history"` かジョブ ID かを `Handler.Advice.getAdviceJobR` 内の文字列比較で判定している。ジョブ ID は UUID なので実害はないが、ルート定義を分けたほうが堅牢。
+`/api/advice/history`（`AdviceHistoryR`）を独立したルートにした。`/api/advice/#Text`（`AdviceJobR`）は `!` で重複チェックを外し、後ろに置いている。
 
-### g) 低: Web 経由の sync だけ backfill が働かない
+### g) 解消済み（実質的な差はなかった）: Web 経由の sync だけ backfill が働かない
 
-`Handler.Api.postSyncR` は `Sync.runSync ... 0`（`backfillDays = 0` 固定）で、欠損日のバックフィルは `DailySync`（cron、`backfillDays = 7`）のみが担う。意図的な設計と思われるが、非対称なので挙動を把握していないと「Web から同期したのに古い欠損が埋まらない」と混乱する。
+`Handler.Api.postSyncR` は `backfillDays = 0` だが、増分同期の `findMissingRange` は必ず直近 `refetchDays`（7 日）以上を取り直すので、`DailySync` の 7 日の backfill が取る範囲はすべて含まれる。Web の同期でも同じ欠損が埋まる（`SyncSpec` の "incremental window" で固定）。7 日より古い欠損は、どちらの経路でも埋まらない。
 
-### h) 低: `src/Db.hs` に export リストがない
+### h) 解消済み: `src/Db.hs` に export リストがない
 
-`module Db where` なので内部ヘルパーも全公開。イベント・月平均の追加で 460 行になり、他モジュールとの契約がさらに見えにくくなっている。
+`Db` に export リストを付けた。
 
 ### i) 解消済み: ログ言語が層によって混在
 
