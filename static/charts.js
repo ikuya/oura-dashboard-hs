@@ -15,7 +15,7 @@ import { nightlyVitalsRows, renderNightlyVitals, renderSpo2, renderTemperature,
 import { renderBedtimeScore, renderWeekdayAverages, renderNextDay } from "./charts/correlation.js";
 import { renderEventTimeline, renderTagEffects } from "./charts/events.js";
 import { renderStressRecovery } from "./charts/stress.js";
-import { renderActivityBreakdown, renderSteps } from "./charts/activity.js";
+import { renderActivityBreakdown, renderSteps, renderActivityRhythm } from "./charts/activity.js";
 import { renderWorkoutWeeks, renderWorkoutHeartRate, renderWorkoutRecovery } from "./charts/workouts.js";
 
 // `data` and `state.sleepPeriods` cover the selected range; `state.history`
@@ -70,6 +70,7 @@ export function renderAll(data, hrData, state) {
   renderStressRecovery(stress, past("stress"), state);
   renderActivityBreakdown(activity, past("activity"), state);
   renderSteps(activity, past("activity"), state);
+  renderActivityRhythm(activity, state);
 
   renderSpo2(spo2, state);
   renderTemperature(temperature, state, warningDays);
