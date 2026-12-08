@@ -16,6 +16,15 @@ import { renderBedtimeScore, renderWeekdayAverages, renderNextDay } from "./char
 import { renderEventTimeline, renderTagEffects } from "./charts/events.js";
 import { renderStressRecovery } from "./charts/stress.js";
 import { renderActivityBreakdown, renderSteps } from "./charts/activity.js";
+import { COMPARE_MODES } from "./charts/compare.js";
+
+// Says on each compared chart what its faint line is.
+function renderCompareNotes({ comparison }) {
+  const text = comparison
+    ? `faint: ${COMPARE_MODES[comparison.mode].short} (${comparison.start} – ${comparison.end})`
+    : "";
+  for (const note of document.querySelectorAll(".compare-note")) note.textContent = text;
+}
 
 // `data` and `state.sleepPeriods` cover the selected range; `state.history`
 // holds the same series reaching back far enough for the baselines.
@@ -40,6 +49,7 @@ export function renderAll(data, hrData, state) {
   const warningDays = warnings.map((w) => w.day);
   renderHealthWarning(warnings, state.rangeEnd);
 
+  renderCompareNotes(state);
   renderScores(readiness, sleep, activity, history, state);
   renderContributorHeatmap("heatmap-readiness", readiness, READINESS_CONTRIBUTORS, state);
   renderContributorHeatmap("heatmap-sleep", sleep, SLEEP_CONTRIBUTORS, state);

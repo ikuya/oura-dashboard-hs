@@ -38,8 +38,9 @@ header {
 }
 header h1 { font-size: 20px; font-weight: 700; flex: 1; }
 
-.range-btns { display: flex; gap: 4px; }
-.range-btns button {
+.range-btns, .compare-btns { display: flex; gap: 4px; }
+.range-btns button,
+.compare-btns button {
   padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -50,7 +51,9 @@ header h1 { font-size: 20px; font-weight: 700; flex: 1; }
   transition: all 0.15s;
 }
 .range-btns button.active,
-.range-btns button:hover {
+.range-btns button:hover,
+.compare-btns button.active,
+.compare-btns button:hover {
   border-color: var(--accent);
   color: var(--text);
 }

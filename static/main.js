@@ -8,6 +8,7 @@ import { addDaysStr } from "./charts/common.js";
 import { BASELINE_DAYS, AVERAGE_DAYS } from "./charts/baseline.js";
 import { SLEEP_DEBT_DAYS, REGULARITY_DAYS } from "./charts/sleepdebt.js";
 import { WARNING_BASELINE_DAYS } from "./charts/earlywarning.js";
+import { compareRange } from "./charts/compare.js";
 import { dailyCsvRows, downloadCsv } from "./export.js";
 import { t, getLang, setLang, LANGS, adviceErrorText, applyStaticTexts } from "./i18n.js";
 
@@ -22,6 +23,8 @@ let renderSleepStages = () => {};
 const state = {
   days: 30,
   customRange: null,  // { start, end } picked by hand; null means the `days` preset
+  compare: null,      // "prev" / "year" (compare.js COMPARE_MODES), or null
+  comparison: null,   // the loaded earlier period: compareRange() plus { metrics, sleepPeriods }
   charts: {},
   hrMode: "7d",
   rangeStart: null,   // first day of the selected range
@@ -77,6 +80,19 @@ async function loadSyncStatus() {
   } catch (_) {}
 }
 
+// The earlier period the score, HRV and steps charts lay over the range.
+async function fetchComparison(mode, start, end) {
+  if (!mode) return null;
+  const range = compareRange(mode, start, end);
+  const query = `start=${range.start}&end=${range.end}`;
+  const [metricsRes, sleepRes] = await Promise.all([
+    apiFetch(`/api/metrics?metric=readiness,sleep,activity&${query}`),
+    apiFetch(`/api/sleep_periods?${query}`),
+  ]);
+  if (!metricsRes.ok || !sleepRes.ok) throw new Error("Comparison fetch failed");
+  return { ...range, metrics: await metricsRes.json(), sleepPeriods: await sleepRes.json() };
+}
+
 // --- Main load ---
 async function loadData() {
   const { start, end } = state.customRange ?? { start: daysAgoStr(state.days), end: todayStr() };
@@ -106,6 +122,7 @@ async function loadData() {
     const hrData = hrRes.ok ? await hrRes.json() : [];
     const sleepHistory = sleepRes.ok ? await sleepRes.json() : [];
     const events = eventsRes.ok ? await eventsRes.json() : {};
+    const comparison = await fetchComparison(state.compare, start, end);
     const inRange = (r) => r.day >= start;
     const data = Object.fromEntries(
       Object.entries(metricsHistory).map(([m, rows]) => [m, rows.filter(inRange)]));
@@ -115,6 +132,7 @@ async function loadData() {
     state.history = { metrics: metricsHistory, sleepPeriods: sleepHistory };
     state.sleepPeriods = sleepHistory.filter(inRange);
     state.events = events;
+    state.comparison = comparison;
 
     renderAll(data, hrData, state);
     renderSleepStages();
@@ -204,6 +222,25 @@ document.querySelectorAll(".range-btns button[data-days]").forEach((btn) => {
     loadData();
   });
 });
+
+// Comparing is a toggle on top of whichever range is selected.
+const compareButtons = document.querySelectorAll(".compare-btns button[data-compare]");
+
+function markCompareButtons() {
+  for (const b of compareButtons) {
+    const on = b.dataset.compare === state.compare;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
+}
+
+for (const btn of compareButtons) {
+  btn.addEventListener("click", () => {
+    state.compare = state.compare === btn.dataset.compare ? null : btn.dataset.compare;
+    markCompareButtons();
+    loadData();
+  });
+}
 
 // A range picked by hand. The charts load every sleep period in it with its
 // 5-minute series, so it is capped at a year; the Monthly Averages chart

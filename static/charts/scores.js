@@ -1,5 +1,6 @@
 import { makeChart, TIME_SCALE, SERIES_BLUE, SERIES_ORANGE, SERIES_AQUA, lineDataset, rangeDays, dayWithWeekday } from "./common.js";
 import { averageDataset, averageLegend } from "./baseline.js";
+import { alignByDay, compareDataset, comparedLabel } from "./compare.js";
 
 // --- Score contributors ---
 
@@ -131,17 +132,23 @@ export function renderContributorHeatmap(id, records, contributors, state) {
 
 export function renderScores(readiness, sleep, activity, history, state) {
   const start = state.rangeStart;
+  const { comparison } = state;
+  const days = rangeDays(start, state.rangeEnd);
   const score = (r) => r.score;
+  const series = [
+    { label: "Readiness", key: "readiness", records: readiness, color: SERIES_AQUA },
+    { label: "Sleep", key: "sleep", records: sleep, color: SERIES_BLUE },
+    { label: "Activity", key: "activity", records: activity, color: SERIES_ORANGE },
+  ];
   makeChart("chart-scores", state.charts, {
     type: "line",
     data: {
       datasets: [
-        lineDataset("Readiness", readiness, SERIES_AQUA),
-        lineDataset("Sleep", sleep, SERIES_BLUE),
-        lineDataset("Activity", activity, SERIES_ORANGE),
-        averageDataset("Readiness", history.readiness ?? [], score, SERIES_AQUA, start, 0),
-        averageDataset("Sleep", history.sleep ?? [], score, SERIES_BLUE, start, 1),
-        averageDataset("Activity", history.activity ?? [], score, SERIES_ORANGE, start, 2),
+        ...series.map(({ label, records, color }) =>
+          lineDataset(label, comparison ? alignByDay(records, days) : records, color)),
+        ...series.map(({ label, key, color }, i) => (comparison
+          ? compareDataset(label, comparison.metrics[key] ?? [], score, color, comparison, days, i)
+          : averageDataset(label, history[key] ?? [], score, color, start, i))),
       ],
     },
     options: {
@@ -151,7 +158,10 @@ export function renderScores(readiness, sleep, activity, history, state) {
         x: TIME_SCALE,
         y: { min: 0, max: 100, grid: { color: "#2a2d3a" } },
       },
-      plugins: { legend: averageLegend() },
+      plugins: {
+        legend: averageLegend(),
+        tooltip: { callbacks: { label: (ctx) => `${comparedLabel(ctx)}: ${ctx.formattedValue}` } },
+      },
     },
   });
 }

@@ -1,7 +1,8 @@
 import { mainPeriod } from "../helpers.js";
 import { makeChart, TIME_SCALE, TIME_SCALE_MINUTE, SERIES_BLUE, SERIES_ORANGE, SERIES_AQUA,
-         groupByDay, dayBands, dayTints, renderTintKey } from "./common.js";
+         groupByDay, rangeDays, dayBands, dayTints, renderTintKey } from "./common.js";
 import { averageDataset, averageLegend } from "./baseline.js";
+import { alignByDay, compareDataset, comparedLabel } from "./compare.js";
 
 // --- Nightly vitals ---
 
@@ -26,7 +27,10 @@ export function nightlyVitalsRows(periods) {
 
 // `warningDays` are shaded: the early-warning days (earlywarning.js).
 export function renderNightlyVitals(periods, historyRows, state, warningDays = []) {
-  const rows = nightlyVitalsRows(periods);
+  const { comparison } = state;
+  const days = comparison && rangeDays(state.rangeStart, state.rangeEnd);
+  const nights = nightlyVitalsRows(periods);
+  const rows = comparison ? alignByDay(nights, days) : nights;
   const byDay = new Map(rows.map((r) => [r.day, r]));
   const line = (label, field, color, axis, extra = {}) => ({
     label,
@@ -50,10 +54,16 @@ export function renderNightlyVitals(periods, historyRows, state, warningDays = [
         line("Lowest HR", "lowest", HR_COLOR, "yHr"),
         line("Average HR", "average", HR_COLOR, "yHr",
              { borderDash: [2, 3], borderWidth: 1, pointRadius: 0 }),
-        averageDataset("Average HRV", historyRows, (r) => r.hrv, HRV_COLOR, state.rangeStart, 0,
-                       { yAxisID: "yHrv" }),
-        averageDataset("Lowest HR", historyRows, (r) => r.lowest, HR_COLOR, state.rangeStart, 1,
-                       { yAxisID: "yHr" }),
+        // Only HRV is compared; the heart rate lines stay the selected period's.
+        ...(comparison ? [
+          compareDataset("Average HRV", nightlyVitalsRows(comparison.sleepPeriods), (r) => r.hrv,
+                         HRV_COLOR, comparison, days, 0, { yAxisID: "yHrv" }),
+        ] : [
+          averageDataset("Average HRV", historyRows, (r) => r.hrv, HRV_COLOR, state.rangeStart, 0,
+                         { yAxisID: "yHrv" }),
+          averageDataset("Lowest HR", historyRows, (r) => r.lowest, HR_COLOR, state.rangeStart, 1,
+                         { yAxisID: "yHr" }),
+        ]),
       ],
     },
     options: {
@@ -68,7 +78,7 @@ export function renderNightlyVitals(periods, historyRows, state, warningDays = [
         legend: averageLegend(),
         tooltip: {
           callbacks: {
-            label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y == null ? "—" : Math.round(ctx.parsed.y)} ${ctx.dataset.yAxisID === "yHrv" ? "ms" : "bpm"}`,
+            label: (ctx) => `${comparedLabel(ctx)}: ${ctx.parsed.y == null ? "—" : Math.round(ctx.parsed.y)} ${ctx.dataset.yAxisID === "yHrv" ? "ms" : "bpm"}`,
             // The respiratory rate has a scale of its own (~14/min) and would
             // flatten either axis, so it is reported here rather than drawn.
             footer: (items) => {
