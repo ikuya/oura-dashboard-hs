@@ -49,6 +49,7 @@ data OuraClient = OuraClient
     , getDailyResilience        :: DateRange -> IO [Value]
     , getDailyCardiovascularAge :: DateRange -> IO [Value]
     , getVO2Max                 :: DateRange -> IO [Value]
+    , getSleepTime              :: DateRange -> IO [Value]
     , getHeartrate              :: DateRange -> IO [Value]
     , getSleepPeriods           :: DateRange -> IO [Value]
       -- ^ Sleep period documents. Dated like the daily endpoints, but several
@@ -75,6 +76,7 @@ realClient appLog zone token = OuraClient
     , getDailyResilience        = getDated "/v2/usercollection/daily_resilience"
     , getDailyCardiovascularAge = getDated "/v2/usercollection/daily_cardiovascular_age"
     , getVO2Max                 = getDated "/v2/usercollection/vO2_max"
+    , getSleepTime              = getDated "/v2/usercollection/sleep_time"
     , getSleepPeriods           = getDated "/v2/usercollection/sleep"
     , getEvents                 = \kind range -> getPaged (eventPath kind)
         -- Unlike the daily endpoints these treat end_date as exclusive (a

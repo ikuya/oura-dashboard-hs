@@ -34,6 +34,8 @@ data DailyMetric
     | Spo2
     | Resilience
     | CardiovascularAge
+    | SleepTime
+      -- ^ The recommended bedtime. It has no score.
     | Temperature
       -- ^ Derived from the readiness payload; never fetched on its own.
     | VO2Max
@@ -70,6 +72,7 @@ dailyMetricName = \case
     Spo2              -> "spo2"
     Resilience        -> "resilience"
     CardiovascularAge -> "cardiovascular_age"
+    SleepTime         -> "sleep_time"
     Temperature       -> "temperature"
     VO2Max            -> "vo2_max"
 

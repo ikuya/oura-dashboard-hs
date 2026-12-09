@@ -72,6 +72,7 @@ extractScore metric record = case metric of
         level <- jsonText =<< jsonLookup "level" record
         A.Number . fromIntegral <$> lookup level resilienceLevelOrder
     CardiovascularAge -> jsonLookup "vascular_age" record
+    SleepTime         -> Nothing
     Temperature       -> jsonLookup "temperature_deviation" record
     VO2Max            -> jsonLookup "vo2_max" record
 
@@ -147,6 +148,7 @@ fetchFn client = \case
     Spo2              -> Just (getDailySpo2 client)
     Resilience        -> Just (getDailyResilience client)
     CardiovascularAge -> Just (getDailyCardiovascularAge client)
+    SleepTime         -> Just (getSleepTime client)
     Temperature       -> Nothing
     VO2Max            -> Just (getVO2Max client)
 
