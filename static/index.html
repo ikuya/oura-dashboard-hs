@@ -23,6 +23,10 @@
       <button data-days="180">180d</button>
       <button id="range-custom-btn" type="button" title="開始日と終了日を指定">Custom</button>
     </div>
+    <div class="compare-btns" role="group" aria-label="期間の比較">
+      <button type="button" data-compare="prev" aria-pressed="false" title="直前の同じ長さの期間を重ねる">vs prev</button>
+      <button type="button" data-compare="year" aria-pressed="false" title="1年前（52週前）の同じ期間を重ねる">vs 1y</button>
+    </div>
     <form id="custom-range" class="custom-range hidden">
       <input type="date" name="start" aria-label="開始日" required />
       <span>–</span>
@@ -96,7 +100,9 @@
   <!-- Main scores chart -->
   <div class="chart-row">
     <div class="chart-card">
-      <h2>Readiness / Sleep / Activity Scores</h2>
+      <h2>Readiness / Sleep / Activity Scores
+        <span class="chart-note compare-note" style="text-transform:none;letter-spacing:0;"></span>
+      </h2>
       <div class="chart-box"><canvas id="chart-scores"></canvas></div>
     </div>
   </div>
@@ -179,7 +185,8 @@
 
   <div class="chart-row">
     <div class="chart-card">
-      <h2>Nightly HRV &amp; Heart Rate</h2>
+      <h2>Nightly HRV &amp; Heart Rate
+        <span class="chart-note compare-note" style="text-transform:none;letter-spacing:0;"></span></h2>
       <div class="chart-box"><canvas id="chart-nightly-vitals"></canvas></div>
     </div>
   </div>
@@ -274,7 +281,8 @@
   <!-- Steps + Temperature -->
   <div class="chart-row two-col">
     <div class="chart-card">
-      <h2>Daily Steps</h2>
+      <h2>Daily Steps
+        <span class="chart-note compare-note" style="text-transform:none;letter-spacing:0;"></span></h2>
       <div class="chart-box"><canvas id="chart-steps"></canvas></div>
     </div>
     <div class="chart-card">

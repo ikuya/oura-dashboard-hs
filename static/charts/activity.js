@@ -2,6 +2,7 @@ import { formatDuration } from "../helpers.js";
 import { NARROW, makeChart, TIME_SCALE, SERIES_ORANGE, rangeDays, dayWithWeekday, WEEKDAYS } from "./common.js";
 import { averageDataset, averageLegend } from "./baseline.js";
 import { BINS_PER_DAY, NON_WEAR_NOTE_SECONDS, rhythmBins, binClock, longNonWear } from "./rhythm.js";
+import { alignByDay, compareDataset, comparedLabel } from "./compare.js";
 
 // Oura reports the activity times in seconds. Intensity runs low -> high as
 // the orange deepens, bottom to top of each bar.
@@ -115,13 +116,17 @@ export function renderActivityBreakdown(activity, history, state) {
 }
 
 export function renderSteps(activity, history, state) {
+  const { comparison } = state;
+  const days = comparison && rangeDays(state.rangeStart, state.rangeEnd);
+  const rows = comparison ? alignByDay(activity, days) : activity;
+  const steps = (r) => r.steps;
   makeChart("chart-steps", state.charts, {
     type: "bar",
     data: {
       datasets: [
         {
           label: "Steps",
-          data: activity.map((r) => ({ x: r.day, y: r.steps ?? null })),
+          data: rows.map((r) => ({ x: r.day, y: r.steps ?? null })),
           backgroundColor: "#f59e0b88",
           borderColor: "#f59e0b",
           borderWidth: 1,
@@ -129,7 +134,7 @@ export function renderSteps(activity, history, state) {
         },
         {
           label: "Goal (8,000)",
-          data: activity.map((r) => ({ x: r.day, y: 8000 })),
+          data: rows.map((r) => ({ x: r.day, y: 8000 })),
           type: "line",
           borderColor: "#6b728088",
           borderDash: [4, 4],
@@ -138,7 +143,10 @@ export function renderSteps(activity, history, state) {
           backgroundColor: "transparent",
           order: 1,
         },
-        averageDataset("Steps", history, (r) => r.steps, "#fcd34d", state.rangeStart, 0, { order: 0 }),
+        comparison
+          ? compareDataset("Steps", comparison.metrics.activity ?? [], steps, "#e2e4ed", comparison, days, 0,
+                           { order: 0 })
+          : averageDataset("Steps", history, steps, "#fcd34d", state.rangeStart, 0, { order: 0 }),
       ],
     },
     options: {
@@ -159,7 +167,7 @@ export function renderSteps(activity, history, state) {
             label: (ctx) =>
               ctx.datasetIndex === 1
                 ? "Goal: 8,000"
-                : `${ctx.dataset.label}: ${ctx.parsed.y == null ? "—" : Math.round(ctx.parsed.y).toLocaleString()}`,
+                : `${comparedLabel(ctx)}: ${ctx.parsed.y == null ? "—" : Math.round(ctx.parsed.y).toLocaleString()}`,
           },
         },
       },
