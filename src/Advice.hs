@@ -67,7 +67,7 @@ import Json                       (jsonDouble, jsonInt, jsonText, jsonLookup)
 import Language                   (Language (..))
 import Metric                     (DailyMetric (..), EventKind (..),
                                    allEventKinds, dailyMetricName,
-                                   dashboardMetrics, eventKindName)
+                                   allDailyMetrics, eventKindName)
 import Logging                    (AppLog (..))
 
 -- | Job lifecycle states.
@@ -231,7 +231,7 @@ extractKeyFields metric row =
             SleepTime         ->
                 [ ("recommendation", g "recommendation")
                 , ("bedtime_window", bedtimeWindow row) ]
-            VO2Max            -> []
+            VO2Max            -> [("vo2_max", g "vo2_max")]
     in A.Object (KM.fromList (base ++ extra))
 
 -- | Oura's recommended bedtime as clock times, @{"from": "22:45", "to":
@@ -403,7 +403,7 @@ buildHealthPayload today = do
         usual@(DateRange usualStart usualEnd) = baselinePeriod range
         -- The warnings set each day against the baselineDays before it.
         withBaseline = DateRange (addDaysT (negate baselineDays) start) today
-    bulk <- getDailyMetricsBulk dashboardMetrics range
+    bulk <- getDailyMetricsBulk allDailyMetrics range
     temperatures <- getDailyMetrics Temperature withBaseline
     baselinePeriods <- getSleepPeriods withBaseline
     let sleepPeriods = filter (maybe False (>= unDayText start) . (jsonText <=< jsonLookup "day"))
@@ -415,7 +415,7 @@ buildHealthPayload today = do
     let metricsObj = KM.fromList
             [ ( K.fromText (dailyMetricName m)
               , A.toJSON (map (extractKeyFields m) (M.findWithDefault [] m bulk)) )
-            | m <- dashboardMetrics ]
+            | m <- allDailyMetrics ]
         period = A.object ["start" A..= start, "end" A..= today, "days" A..= adviceDays]
     return $ A.object $
         [ "period"        A..= period

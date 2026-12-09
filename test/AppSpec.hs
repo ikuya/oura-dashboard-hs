@@ -303,7 +303,7 @@ spec = do
         it "history list returns saved advice" $ do
             login
             insertAdvice "2024-01-14T10:00:00+00:00" "2024-01-01" "2024-01-14" "some advice"
-            get (AdviceJobR "history")
+            get AdviceHistoryR
             statusIs 200
             bodyContains "2024-01-14"
 

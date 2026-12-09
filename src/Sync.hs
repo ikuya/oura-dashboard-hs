@@ -74,7 +74,7 @@ extractScore metric record = case metric of
     CardiovascularAge -> jsonLookup "vascular_age" record
     SleepTime         -> Nothing
     Temperature       -> jsonLookup "temperature_deviation" record
-    VO2Max            -> Nothing
+    VO2Max            -> jsonLookup "vo2_max" record
 
 -- | The @day@ field of a raw API record; records without one are skipped.
 recordDay :: Value -> Maybe DayText
@@ -137,9 +137,8 @@ syncDailyMetric client metric range@(DateRange start end) = do
       where
         field k = fromMaybe A.Null (jsonLookup k r)
 
--- | The client call that fetches a daily metric. 'Nothing' for the two the
--- sync never fetches: temperature is derived from readiness, and vO2 max is
--- only reported by Db.getSyncStatus.
+-- | The client call that fetches a daily metric. 'Nothing' for temperature,
+-- which is derived from readiness instead.
 fetchFn :: OuraClient -> DailyMetric -> Maybe (DateRange -> IO [Value])
 fetchFn client = \case
     Sleep             -> Just (getDailySleep client)
@@ -151,7 +150,7 @@ fetchFn client = \case
     CardiovascularAge -> Just (getDailyCardiovascularAge client)
     SleepTime         -> Just (getSleepTime client)
     Temperature       -> Nothing
-    VO2Max            -> Nothing
+    VO2Max            -> Just (getVO2Max client)
 
 -- sleep periods ----------------------------------------------------------
 

@@ -1,6 +1,7 @@
 import { formatDuration } from "../helpers.js";
-import { NARROW, makeChart, TIME_SCALE, SERIES_ORANGE } from "./common.js";
+import { NARROW, makeChart, TIME_SCALE, SERIES_ORANGE, rangeDays, dayWithWeekday, WEEKDAYS } from "./common.js";
 import { averageDataset, averageLegend } from "./baseline.js";
+import { BINS_PER_DAY, NON_WEAR_NOTE_SECONDS, rhythmBins, binClock, longNonWear } from "./rhythm.js";
 
 // Oura reports the activity times in seconds. Intensity runs low -> high as
 // the orange deepens, bottom to top of each bar.
@@ -164,4 +165,96 @@ export function renderSteps(activity, history, state) {
       },
     },
   });
+}
+
+// --- Daily rhythm ---
+
+// Brightness rises with activity (against each other and the card, ΔE 16 or
+// more; scripts/cvd-check.mjs), and non-wear is hatched as well.
+const RHYTHM_LEVELS = {
+  rest: { label: "rest", background: "#33406b" },
+  sedentary: { label: "sedentary", background: "#6b7280" },
+  light: { label: "light", background: SERIES_ORANGE + "aa" },
+  hard: { label: "medium / high", background: "#ffc58a" },
+  nonwear: { label: "not worn", background: "repeating-linear-gradient(45deg, #9ca3af55 0 2px, transparent 2px 4px)" },
+};
+
+const hoursText = (seconds) => `${(seconds / 3600).toFixed(1)} h`;
+
+// Rows are days (newest at the bottom), columns the half hours from 04:00,
+// laid out like the contributor heatmaps. Pointing at or tapping a cell names
+// it below the grid.
+export function renderActivityRhythm(activity, state) {
+  const box = document.getElementById("activity-rhythm");
+  const detail = document.getElementById("activity-rhythm-detail");
+  const note = document.getElementById("activity-rhythm-note");
+  if (!box || !state.rangeStart || !state.rangeEnd) return;
+  const days = rangeDays(state.rangeStart, state.rangeEnd);
+  const byDay = new Map(activity.map((r) => [r.day, r]));
+  // Long ranges get thin rows, labelled on Mondays only.
+  const dense = days.length > 31;
+
+  const grid = document.createElement("div");
+  grid.className = "heatmap-grid rhythm-grid";
+  grid.style.gridTemplateColumns = `var(--heatmap-label-width) repeat(${BINS_PER_DAY}, minmax(0, 1fr))`;
+  grid.style.gridAutoRows = dense ? (days.length > 90 ? "4px" : "7px") : "14px";
+  grid.style.rowGap = dense ? "0" : "2px";
+
+  for (const day of days) {
+    const record = byDay.get(day);
+    const off = longNonWear(record);
+    const label = document.createElement("div");
+    label.className = "heatmap-label rhythm-label";
+    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+    const monday = weekday === 1;
+    label.textContent = dense && !monday ? "" : `${off ? "⚠ " : ""}${day.slice(5)} ${WEEKDAYS[weekday]}.`;
+    grid.append(label);
+    rhythmBins(record).forEach((level, bin) => {
+      const cell = document.createElement("div");
+      cell.className = "heatmap-cell";
+      const what = level ? RHYTHM_LEVELS[level].label : "no data";
+      const worn = off ? ` · ⚠ not worn ${hoursText(record.non_wear_time)}` : "";
+      cell.dataset.text = `${dayWithWeekday(day)} ${binClock(bin)} · ${what}${worn}`;
+      if (level) cell.style.background = RHYTHM_LEVELS[level].background;
+      grid.append(cell);
+    });
+  }
+
+  const axis = document.createElement("div");
+  axis.className = "heatmap-axis";
+  axis.style.gridColumn = "2 / -1";
+  axis.append(...[0, 12, 24, 36, BINS_PER_DAY].map((bin) =>
+    Object.assign(document.createElement("span"), { textContent: binClock(bin) })));
+  grid.append(document.createElement("div"), axis);
+
+  let selected = null;
+  const select = (e) => {
+    const cell = e.target.closest(".heatmap-cell");
+    if (!cell || cell === selected) return;
+    selected?.classList.remove("selected");
+    cell.classList.add("selected");
+    selected = cell;
+    detail.textContent = cell.dataset.text;
+  };
+  grid.addEventListener("pointerover", select);
+  grid.addEventListener("click", select);
+
+  box.replaceChildren(grid);
+  detail.textContent = "Tap a cell for its time";
+
+  const offDays = activity.filter((r) => r.day >= state.rangeStart && longNonWear(r));
+  note.textContent = offDays.length
+    ? `⚠ not worn for ${NON_WEAR_NOTE_SECONDS / 3600} h or more, so a low activity score may only mean that: ${offDays.map((r) => r.day.slice(5)).join(", ")}`
+    : "";
+
+  const legend = box.parentElement.querySelector(".heatmap-legend");
+  if (legend && !legend.hasChildNodes()) {
+    legend.append(...Object.values(RHYTHM_LEVELS).map(({ label, background }) => {
+      const item = Object.assign(document.createElement("span"), { className: "day-summary-key" });
+      const swatch = Object.assign(document.createElement("span"), { className: "heatmap-swatch" });
+      swatch.style.background = background;
+      item.append(swatch, label);
+      return item;
+    }));
+  }
 }

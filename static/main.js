@@ -4,6 +4,7 @@ import { localDateStr, todayStr, daysAgoStr, setStatus, mainPeriod, syncFreshnes
 import { renderAll } from "./charts.js";
 import { renderHypnogram, renderSleepDebt, setupSleepTarget } from "./charts/sleep.js";
 import { renderMonthly } from "./charts/longterm.js";
+import { setupWorkoutMeasures } from "./charts/workouts.js";
 import { addDaysStr } from "./charts/common.js";
 import { BASELINE_DAYS, AVERAGE_DAYS } from "./charts/baseline.js";
 import { SLEEP_DEBT_DAYS, REGULARITY_DAYS } from "./charts/sleepdebt.js";
@@ -33,6 +34,9 @@ const state = {
   sleepDay: null,     // selected night; null means "the latest one loaded"
   sleepPeriodId: null, // selected period within that night; null means the main sleep
   nextDay: { cause: "steps", outcome: "readiness" }, // Next-Day Effects selection
+  latestVo2Max: null, // the newest VO2 Max record up to the range's end, however old
+  workoutHeartrate: [], // /api/workout_heartrate over the range
+  workoutMeasure: "count", // what the weekly workout bars are summed in
   monthly: null,      // /api/monthly, fetched once and again after a sync
   monthlyView: "scores",
   hrDate: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; })(),
@@ -94,11 +98,14 @@ async function loadData() {
   setStatus("Loading...");
 
   try {
-    const [metricsRes, hrRes, sleepRes, eventsRes] = await Promise.all([
+    const [metricsRes, hrRes, sleepRes, eventsRes, vo2Res, workoutHrRes] = await Promise.all([
       apiFetch(`/api/metrics?start=${historyStart}&end=${end}`),
       apiFetch(`/api/heartrate?start=${hrStart}&end=${hrEnd}`),
       apiFetch(`/api/sleep_periods?start=${historyStart}&end=${end}`),
       apiFetch(`/api/events?start=${historyStart}&end=${end}`),
+      // Measured so rarely that the latest one is often older than the range.
+      apiFetch(`/api/metrics/vo2_max?start=2020-01-01&end=${end}`),
+      apiFetch(`/api/workout_heartrate?start=${start}&end=${end}`),
     ]);
 
     if (!metricsRes.ok) throw new Error(`Metrics fetch failed: ${metricsRes.status}`);
@@ -115,6 +122,8 @@ async function loadData() {
     state.history = { metrics: metricsHistory, sleepPeriods: sleepHistory };
     state.sleepPeriods = sleepHistory.filter(inRange);
     state.events = events;
+    state.latestVo2Max = vo2Res.ok ? (await vo2Res.json()).at(-1) ?? null : null;
+    state.workoutHeartrate = workoutHrRes.ok ? await workoutHrRes.json() : [];
 
     renderAll(data, hrData, state);
     renderSleepStages();
@@ -238,6 +247,9 @@ customForm.addEventListener("submit", (e) => {
   state.customRange = { start, end };
   loadData();
 });
+
+// --- Workout measure buttons ---
+setupWorkoutMeasures(document.getElementById("workout-measures"), state);
 
 // --- HR mode buttons ---
 function updateHrDayLabel() {
