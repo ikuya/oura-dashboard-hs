@@ -67,7 +67,7 @@ import Json                       (jsonDouble, jsonText, jsonLookup)
 import Language                   (Language (..))
 import Metric                     (DailyMetric (..), EventKind (..),
                                    allEventKinds, dailyMetricName,
-                                   dashboardMetrics, eventKindName)
+                                   allDailyMetrics, eventKindName)
 import Logging                    (AppLog (..))
 
 -- | Job lifecycle states.
@@ -227,7 +227,7 @@ extractKeyFields metric row =
                 , ("temperature_trend_deviation", g "temperature_trend_deviation") ]
             Resilience        -> [("level", g "level"), ("contributors", g "contributors")]
             CardiovascularAge -> [("vascular_age", g "vascular_age")]
-            VO2Max            -> []
+            VO2Max            -> [("vo2_max", g "vo2_max")]
     in A.Object (KM.fromList (base ++ extra))
 
 -- | The stage durations of a sleep period, in seconds.
@@ -385,7 +385,7 @@ buildHealthPayload today = do
         usual@(DateRange usualStart usualEnd) = baselinePeriod range
         -- The warnings set each day against the baselineDays before it.
         withBaseline = DateRange (addDaysT (negate baselineDays) start) today
-    bulk <- getDailyMetricsBulk dashboardMetrics range
+    bulk <- getDailyMetricsBulk allDailyMetrics range
     temperatures <- getDailyMetrics Temperature withBaseline
     baselinePeriods <- getSleepPeriods withBaseline
     let sleepPeriods = filter (maybe False (>= unDayText start) . (jsonText <=< jsonLookup "day"))
@@ -397,7 +397,7 @@ buildHealthPayload today = do
     let metricsObj = KM.fromList
             [ ( K.fromText (dailyMetricName m)
               , A.toJSON (map (extractKeyFields m) (M.findWithDefault [] m bulk)) )
-            | m <- dashboardMetrics ]
+            | m <- allDailyMetrics ]
         period = A.object ["start" A..= start, "end" A..= today, "days" A..= adviceDays]
     return $ A.object $
         [ "period"        A..= period

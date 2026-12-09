@@ -68,7 +68,8 @@ export function formatDuration(seconds) {
 // The long sleep if the night has one, otherwise its longest period (the first
 // of equals). A late nap is never the night's sleep, so a day holding nothing
 // else has no main period and this returns undefined. Mirrors mainSleepPeriod
-// in src/Advice.hs.
+// in src/Db.hs; test/js/mainperiod.test.mjs and test/MainSleepSpec.hs run the
+// same cases.
 export function mainPeriod(periods) {
   const candidates = periods.filter((p) => p.type !== "late_nap");
   return candidates.find((p) => p.type === "long_sleep")

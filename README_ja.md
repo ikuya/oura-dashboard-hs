@@ -199,9 +199,26 @@ stack exec oura-daily-sync
 ログに出して終了コード 1 になりますが、同期は止めません。
 
 `BACKUP_DIR` は既定で未設定（バックアップしない）で、`run_daily_sync.sh` が `backup/` を
-指定します。Oura から再取得できない Advice 履歴を守るのが目的です。復元するときは
-サーバを止め、バックアップを `oura.db` に上書きコピーします（`oura.db-wal` と
-`oura.db-shm` は削除）。
+指定します。Oura から再取得できない Advice 履歴を守るのが目的です。
+
+復元するときは、cron の同期・アドバイスの時刻を避けて、プロジェクトのディレクトリで
+次を実行します。
+
+```bash
+sudo systemctl stop oura-dashboard
+mkdir -p restore-aside                       # 確認できるまで元のファイルを残す
+mv oura.db oura.db-wal oura.db-shm restore-aside/ 2>/dev/null
+cp backup/oura-YYYY-MM-DD.db oura.db
+python3 -c 'import sqlite3; c = sqlite3.connect("oura.db"); \
+  print(c.execute("pragma integrity_check").fetchone()[0], \
+        c.execute("select count(*) from advice_history").fetchone()[0], "advices")'
+sudo systemctl start oura-dashboard
+```
+
+`-wal` と `-shm` は元の DB のものなので、復元した DB の横に残してはいけません。
+ログインして Advice History のカレンダーを確認し、Sync を押してバックアップ以降の分を
+取り直してから、`restore-aside/` を削除します。バックアップ後に保存されたアドバイスは
+失われます。
 
 ## 定期アドバイス
 

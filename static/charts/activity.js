@@ -1,5 +1,5 @@
 import { formatDuration } from "../helpers.js";
-import { NARROW, makeChart, TIME_SCALE, SERIES_ORANGE, rangeDays, dayWithWeekday } from "./common.js";
+import { NARROW, makeChart, TIME_SCALE, SERIES_ORANGE, rangeDays, dayWithWeekday, WEEKDAYS } from "./common.js";
 import { averageDataset, averageLegend } from "./baseline.js";
 import { BINS_PER_DAY, NON_WEAR_NOTE_SECONDS, rhythmBins, binClock, longNonWear } from "./rhythm.js";
 import { alignByDay, compareDataset, comparedLabel } from "./compare.js";
@@ -213,8 +213,9 @@ export function renderActivityRhythm(activity, state) {
     const off = longNonWear(record);
     const label = document.createElement("div");
     label.className = "heatmap-label rhythm-label";
-    const monday = new Date(`${day}T00:00:00Z`).getUTCDay() === 1;
-    label.textContent = dense && !monday ? "" : `${off ? "⚠ " : ""}${day.slice(5)}`;
+    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+    const monday = weekday === 1;
+    label.textContent = dense && !monday ? "" : `${off ? "⚠ " : ""}${day.slice(5)} ${WEEKDAYS[weekday]}.`;
     grid.append(label);
     rhythmBins(record).forEach((level, bin) => {
       const cell = document.createElement("div");

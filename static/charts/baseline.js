@@ -1,4 +1,4 @@
-import { addDaysStr, valuesByDay } from "./common.js";
+import { addDaysStr, valuesByDay } from "./days.js";
 
 // --- Personal baselines ---
 

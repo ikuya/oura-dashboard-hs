@@ -227,7 +227,7 @@ flowchart LR
 
 ### 型の基盤
 
-- **`Metric.hs`** — `DailyMetric`（`Sleep`〜`VO2Max` の 9 種）、`EventKind`（`Tags`/`Workouts`/`Sessions`）、`Metric`（`Daily DailyMetric | HeartrateSeries | SleepPeriodSeries | EventSeries EventKind`）。`dailyMetricName`/`eventKindName`/`metricName` が DB・JSON API で共有する唯一の文字列表現を作る。`allDailyMetrics`/`allEventKinds` は `[minBound..maxBound]` で、新しい種類を追加すると `case` の非網羅で**コンパイルが落ちる**設計（`extractScore`, `fetchFn`, `eventDay`, `eventSummary` など）。日次テーブル以外の同期対象は `seriesMetrics` に集約され、`syncStatusMetrics`/`dashboardMetrics`/sync 本文のメトリック名解決がこれを共有する。
+- **`Metric.hs`** — `DailyMetric`（`Sleep`〜`VO2Max` の 9 種）、`EventKind`（`Tags`/`Workouts`/`Sessions`）、`Metric`（`Daily DailyMetric | HeartrateSeries | SleepPeriodSeries | EventSeries EventKind`）。`dailyMetricName`/`eventKindName`/`metricName` が DB・JSON API で共有する唯一の文字列表現を作る。`allDailyMetrics`/`allEventKinds` は `[minBound..maxBound]` で、新しい種類を追加すると `case` の非網羅で**コンパイルが落ちる**設計（`extractScore`, `fetchFn`, `eventDay`, `eventSummary` など）。日次テーブル以外の同期対象は `seriesMetrics` に集約され、`syncStatusMetrics`/sync 本文のメトリック名解決がこれを共有する。
 - **`DateText.hs`** — `DayText`（`Text` の newtype、`Ord` はテキスト順＝この書式ではそのまま日付順）と `DateRange { rangeStart, rangeEnd }`。`parseDayText` は外部入力（URL セグメント・クエリパラメータ・リクエスト本文）向けの検証で、形状（`\d{4}-\d{2}-\d{2}`、テキスト順＝日付順を保つため）と暦としての妥当性（`1999-13-45` を弾く）の両方を見る。`parseDay` は `Day` への実変換で、失敗時は `error`。外部入力は必ず `parseDayText` を通るため、`parseDay` に届く日付は DB・`formatDay`・検証済み入力のいずれかに限られる。
 - **`Json.hs`** — Oura API のペイロードと `data_json` を読む共通アクセサ。`Sync`/`Db`/`Advice`/`Handler.*` が利用。
 - **`Logging.hs`** — `AppLog`（`LogLevel -> Text -> IO ()` の newtype）。`Oura.OuraClient` の fetch 関数や `Advice.runAdviceJob` のような `forkIO`/プレーン `IO` の経路は `MonadLogger` を持てないため、ログ出口を値として明示的に受け渡す。Web サーバ・`DailySync`・`ScheduledAdvice` はそれぞれ自分の `LoggerSet` を作る（プロセスごとに別ファイルへ書くため、共有はしない）。
@@ -312,17 +312,17 @@ Oura の心拍 API はタイムスタンプを UTC（`...Z`）で返し、`day` 
 
 心拍チャートの横軸は、引き続きブラウザのタイムゾーン。心拍 API のタイムスタンプは UTC だけで記録地のオフセットを持たないため。日本にいる間は `TIMEZONE` と一致する。
 
-### f) 低: advice ルートが URL の文字列比較で分岐している
+### f) 解消済み: advice ルートが URL の文字列比較で分岐している
 
-`/api/advice/#Text`（`AdviceJobR`）が `"history"` かジョブ ID かを `Handler.Advice.getAdviceJobR` 内の文字列比較で判定している。ジョブ ID は UUID なので実害はないが、ルート定義を分けたほうが堅牢。
+`/api/advice/history`（`AdviceHistoryR`）を独立したルートにした。`/api/advice/#Text`（`AdviceJobR`）は `!` で重複チェックを外し、後ろに置いている。
 
-### g) 低: Web 経由の sync だけ backfill が働かない
+### g) 解消済み（実質的な差はなかった）: Web 経由の sync だけ backfill が働かない
 
-`Handler.Api.postSyncR` は `Sync.runSync ... 0`（`backfillDays = 0` 固定）で、欠損日のバックフィルは `DailySync`（cron、`backfillDays = 7`）のみが担う。意図的な設計と思われるが、非対称なので挙動を把握していないと「Web から同期したのに古い欠損が埋まらない」と混乱する。
+`Handler.Api.postSyncR` は `backfillDays = 0` だが、増分同期の `findMissingRange` は必ず直近 `refetchDays`（7 日）以上を取り直すので、`DailySync` の 7 日の backfill が取る範囲はすべて含まれる。Web の同期でも同じ欠損が埋まる（`SyncSpec` の "incremental window" で固定）。7 日より古い欠損は、どちらの経路でも埋まらない。
 
-### h) 低: `src/Db.hs` に export リストがない
+### h) 解消済み: `src/Db.hs` に export リストがない
 
-`module Db where` なので内部ヘルパーも全公開。イベント・月平均の追加で 460 行になり、他モジュールとの契約がさらに見えにくくなっている。
+`Db` に export リストを付けた。
 
 ### i) 解消済み: ログ言語が層によって混在
 

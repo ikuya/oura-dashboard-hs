@@ -17,7 +17,7 @@ import Network.HTTP.Types (status202, status400, status500)
 import DateText (DateRange (..), DayText, addDaysT, parseDayText, todayIn)
 import Handler.Common (jsonBodyOrEmpty)
 import Json (jsonArray, jsonText, jsonLookup)
-import Metric (Metric (..), dailyMetricName, dashboardMetrics,
+import Metric (Metric (..), allDailyMetrics, dailyMetricName,
                metricName, parseDailyMetric, seriesMetrics)
 import qualified Db
 import qualified Workout
@@ -57,9 +57,8 @@ getMetricsR = do
     requested <- lookupGetParam "metric"
     let names = maybe [] (filter (not . null) . map T.strip . T.splitOn ",") requested
         metrics = case requested of
-            Nothing -> dashboardMetrics
-            Just _  -> [ m | Just m <- map parseDailyMetric names
-                           , m `elem` dashboardMetrics ]
+            Nothing -> allDailyMetrics
+            Just _  -> mapMaybe parseDailyMetric names
     byMetric <- runDB $ M.fromList <$>
         forM metrics (\m ->
             (,) (dailyMetricName m) <$> Db.getDailyMetrics m range)
@@ -67,10 +66,10 @@ getMetricsR = do
 
 getMetricR :: Text -> Handler Value
 getMetricR name = do
-    metric <- case parseDailyMetric name of
-        Just m | m `elem` dashboardMetrics -> return m
-        _ -> sendStatusJSON status400
-                (A.object ["error" A..= ("Unknown metric: " <> name)])
+    metric <- maybe (sendStatusJSON status400
+                        (A.object ["error" A..= ("Unknown metric: " <> name)]))
+                    return
+                    (parseDailyMetric name)
     range <- parseRange
     rows <- runDB $ Db.getDailyMetrics metric range
     returnJson rows

@@ -173,7 +173,7 @@ spec = do
         it "resilience unknown" $ extractScore Resilience (obj ["level" .= ("unknown" :: Text)]) `shouldBe` Nothing
         it "cardiovascular_age" $ extractScore CardiovascularAge (obj ["vascular_age" .= (35 :: Int)]) `shouldBe` n 35
         it "temperature deviation" $ extractScore Temperature (obj ["temperature_deviation" .= (0.2 :: Double)]) `shouldBe` n 0.2
-        it "vo2_max has no score" $ extractScore VO2Max (obj ["vo2_max" .= (45 :: Int)]) `shouldBe` Nothing
+        it "vo2_max" $ extractScore VO2Max (obj ["vo2_max" .= (45 :: Int)]) `shouldBe` n 45
 
     describe "sync_daily_metric" $ do
         it "writes records" $ do
@@ -373,6 +373,15 @@ spec = do
         it "backfills the whole window, like heartrate" $ do
             ranges <- runMem $ backfillRanges SleepPeriodSeries 7 "2024-01-10"
             ranges `shouldBe` [DateRange "2024-01-04" "2024-01-10"]
+
+    -- A sync without backfill (the dashboard's button) must still cover the
+    -- window the daily sync backfills.
+    describe "incremental window" $
+        it "reaches back refetchDays even right after a sync" $ do
+            range <- runMem $ do
+                updateSyncLog (Daily Sleep) "2024-03-10"
+                findMissingRange "2024-03-10" (Daily Sleep) "2024-03-10"
+            range `shouldBe` Just (DateRange "2024-03-04" "2024-03-10")
 
     describe "sync_events" $ do
         let syncTags ref tags = runSync utcZone "2024-01-31" (eventClient ref [(Tags, tags)])

@@ -37,6 +37,7 @@ const state = {
   sleepDay: null,     // selected night; null means "the latest one loaded"
   sleepPeriodId: null, // selected period within that night; null means the main sleep
   nextDay: { cause: "steps", outcome: "readiness" }, // Next-Day Effects selection
+  latestVo2Max: null, // the newest VO2 Max record up to the range's end, however old
   workoutHeartrate: [], // /api/workout_heartrate over the range
   workoutMeasure: "count", // what the weekly workout bars are summed in
   monthly: null,      // /api/monthly, fetched once and again after a sync
@@ -113,11 +114,13 @@ async function loadData() {
   setStatus("Loading...");
 
   try {
-    const [metricsRes, hrRes, sleepRes, eventsRes, workoutHrRes] = await Promise.all([
+    const [metricsRes, hrRes, sleepRes, eventsRes, vo2Res, workoutHrRes] = await Promise.all([
       apiFetch(`/api/metrics?start=${historyStart}&end=${end}`),
       apiFetch(`/api/heartrate?start=${hrStart}&end=${hrEnd}`),
       apiFetch(`/api/sleep_periods?start=${historyStart}&end=${end}`),
       apiFetch(`/api/events?start=${historyStart}&end=${end}`),
+      // Measured so rarely that the latest one is often older than the range.
+      apiFetch(`/api/metrics/vo2_max?start=2020-01-01&end=${end}`),
       apiFetch(`/api/workout_heartrate?start=${start}&end=${end}`),
     ]);
 
@@ -137,6 +140,7 @@ async function loadData() {
     state.sleepPeriods = sleepHistory.filter(inRange);
     state.events = events;
     state.comparison = comparison;
+    state.latestVo2Max = vo2Res.ok ? (await vo2Res.json()).at(-1) ?? null : null;
     state.workoutHeartrate = workoutHrRes.ok ? await workoutHrRes.json() : [];
 
     renderAll(data, hrData, state);
