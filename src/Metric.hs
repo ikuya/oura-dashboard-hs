@@ -18,7 +18,6 @@ module Metric
     , parseDailyMetric
     , metricName
     , allDailyMetrics
-    , dashboardMetrics
     , syncTargets
     , syncStatusMetrics
     , seriesMetrics
@@ -38,7 +37,7 @@ data DailyMetric
     | Temperature
       -- ^ Derived from the readiness payload; never fetched on its own.
     | VO2Max
-      -- ^ Reported by @getSyncStatus@, but the sync never fetches it.
+      -- ^ Measured only now and then, so most days have no row.
     deriving (Eq, Ord, Show, Enum, Bounded)
 
 -- | The user's own records of a day: tags (alcohol, caffeine, ...), workouts
@@ -98,16 +97,11 @@ parseDailyMetric name =
 allDailyMetrics :: [DailyMetric]
 allDailyMetrics = [minBound .. maxBound]
 
--- | The metrics the dashboard serves and feeds to the advice prompt: every
--- daily metric the sync actually stores, so not vO2 max.
-dashboardMetrics :: [DailyMetric]
-dashboardMetrics = filter (/= VO2Max) allDailyMetrics
-
 -- | What a sync with no explicit metric list covers. Temperature is derived
--- from readiness and vO2 max is not synced, so neither is a target.
+-- from readiness, so it is not a target.
 syncTargets :: [Metric]
 syncTargets =
-    map Daily (filter (`notElem` [Temperature, VO2Max]) allDailyMetrics)
+    map Daily (filter (/= Temperature) allDailyMetrics)
         ++ seriesMetrics
 
 -- | The metrics @Db.getSyncStatus@ reports on.

@@ -173,7 +173,7 @@ spec = do
         it "resilience unknown" $ extractScore Resilience (obj ["level" .= ("unknown" :: Text)]) `shouldBe` Nothing
         it "cardiovascular_age" $ extractScore CardiovascularAge (obj ["vascular_age" .= (35 :: Int)]) `shouldBe` n 35
         it "temperature deviation" $ extractScore Temperature (obj ["temperature_deviation" .= (0.2 :: Double)]) `shouldBe` n 0.2
-        it "vo2_max has no score" $ extractScore VO2Max (obj ["vo2_max" .= (45 :: Int)]) `shouldBe` Nothing
+        it "vo2_max" $ extractScore VO2Max (obj ["vo2_max" .= (45 :: Int)]) `shouldBe` n 45
 
     describe "sync_daily_metric" $ do
         it "writes records" $ do
