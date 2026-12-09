@@ -1,6 +1,7 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
+  color-scheme: dark;
   --bg: #0f1117;
   --surface: #1a1d27;
   --border: #2a2d3a;
@@ -726,4 +727,18 @@ footer table td { padding: 2px 12px 2px 0; }
   background: var(--accent);
   position: absolute;
   bottom: 3px;
+}
+
+/* Phones: the header wraps under the title, and the cards go two across. */
+@media (max-width: 700px) {
+  .app { padding: 0 10px calc(32px + env(safe-area-inset-bottom)); }
+  header { gap: 8px; padding: 12px 0 16px; }
+  header h1 { flex-basis: 100%; }
+  .range-btns { flex-wrap: wrap; }
+  .range-btns button { padding: 6px 9px; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 20px; }
+  .card { padding: 12px; }
+  .card-value { font-size: 26px; }
+  .chart-row { gap: 10px; margin-bottom: 10px; }
+  .chart-card { padding: 12px; }
 }
