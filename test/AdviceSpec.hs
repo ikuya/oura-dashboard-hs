@@ -140,8 +140,11 @@ spec = do
                 "<earlier_question asked_at=\"2024-01-09T00:00:00+00:00\">\nなぜ眠りが浅い？\n</earlier_question>\n<answer>\n飲酒の翌日だからです。\n</answer>"
             prompt `shouldSatisfy` isSuffixOf "<question>\nWhat about HRV?\n</question>"
 
-        it "asks for the answer in the given language" $
-            prompt `shouldSatisfy` isInfixOf "Write the answer in English"
+        it "asks for the answer in the language of the question, falling back to the given one" $ do
+            prompt `shouldSatisfy` isInfixOf "Write the answer in the language of `<question>`"
+            prompt `shouldSatisfy` isInfixOf "if that is unclear, write it in English"
+            buildFollowupPrompt Ja previousAdvice [] (A.object []) "q"
+                `shouldSatisfy` isInfixOf "if that is unclear, write it in Japanese"
 
         it "mentions no earlier questions when there are none" $
             buildFollowupPrompt Ja previousAdvice [] (A.object []) "q"
