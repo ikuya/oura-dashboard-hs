@@ -201,6 +201,37 @@ stack exec oura-daily-sync
 `BACKUP_DIR` は既定で未設定（バックアップしない）で、`run_daily_sync.sh` が `backup/` を
 指定します。Oura から再取得できない Advice 履歴を守るのが目的です。
 
+#### Google Drive への暗号化オフサイトコピー
+
+`OFFSITE_REMOTE` を設定すると、`run_daily_sync.sh` が [rclone](https://rclone.org/) で
+バックアップをアップロードします（crontab の行などで設定します）。未設定ならアップロード
+しません。Google Drive のリモートの上に `crypt` リモートを重ね、ファイル名と中身を
+マシンの外に出る前に暗号化します。初回のセットアップ:
+
+```bash
+sudo apt install rclone
+rclone config    # 1) リモート "gdrive" を作る: type drive, scope drive.file
+                 # 2) リモート "gdrive-crypt" を作る: type crypt,
+                 #    remote = gdrive:oura-backup, ファイル名も暗号化する
+```
+
+続いて crontab（`crontab -e`）で、スクリプトにリモート名を渡します。cron はシェルの
+環境変数を引き継がないので、ターミナルで `export` しても効きません。
+
+```
+0 9,11,17,23 * * * OFFSITE_REMOTE=gdrive-crypt: /home/if/work/oura-dashboard-hs/run_daily_sync.sh
+```
+
+結果は `log/oura-daily-sync.stdio.log` の `offsite:` で始まる行で確認できます。
+`run_advice.sh` が保存したアドバイスは、次の同期の実行で Drive に届きます。
+
+ブラウザのない Pi では、Drive の OAuth 認証をブラウザのあるマシンで
+`rclone authorize "drive"` を実行して済ませます。実行のたびに `backup/` の `oura-*.db` を
+コピーし、30 日より古いリモート側のコピーを削除します（ローカルのディレクトリからは
+何も削除しません）。**crypt のパスワードと salt（`rclone config show`）は、このマシン
+以外の場所にも控えてください。** 失くすとアップロードしたコピーを復号できません。
+復元するときは `rclone copy gdrive-crypt: ./backup` で取り戻してから、下の手順に進みます。
+
 復元するときは、cron の同期・アドバイスの時刻を避けて、プロジェクトのディレクトリで
 次を実行します。
 
