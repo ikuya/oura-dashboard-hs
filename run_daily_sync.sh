@@ -20,7 +20,9 @@ STDIO_LOG="$WORK_DIR/log/oura-daily-sync.stdio.log"
 export BACKUP_DIR="$WORK_DIR/backup"
 
 # Optional off-site copy: an rclone remote (normally a crypt remote layered on
-# Google Drive; see README) that receives the backups. Unset means no upload.
+# Google Drive; see README) that receives the advice history. Only the advice
+# tables are exported, since Oura can resend everything else. Unset means no
+# upload.
 OFFSITE_REMOTE="${OFFSITE_REMOTE:-}"
 
 # Prefer the installed binary; fall back to `stack exec` if not installed.
@@ -33,19 +35,21 @@ fi
 status=$?
 
 # Upload after the sync so today's backup is included. A failure here makes
-# the run exit non-zero but never affects the sync itself.
+# the run exit non-zero but never affects the sync itself. Every export holds
+# the whole advice history, and nothing is ever deleted from the remote, so no
+# past analysis is lost even if a later export turns out to be bad.
 if [ -n "$OFFSITE_REMOTE" ]; then
-    if command -v rclone >/dev/null 2>&1; then
-        {
-            echo "$(date -Is) offsite: copying backups to $OFFSITE_REMOTE"
-            # copy never deletes, so an empty or missing local directory cannot
-            # wipe the remote; the delete below only ages out old generations.
-            rclone copy "$BACKUP_DIR" "$OFFSITE_REMOTE" --include 'oura-*.db' \
-                && rclone delete "$OFFSITE_REMOTE" --include 'oura-*.db' --min-age 30d
-        } >> "$STDIO_LOG" 2>&1 || status=1
-    else
+    OFFSITE_DIR="$WORK_DIR/offsite"
+    if ! command -v rclone >/dev/null 2>&1; then
         echo "$(date -Is) offsite: OFFSITE_REMOTE is set but rclone is not installed" >> "$STDIO_LOG"
         status=1
+    else
+        {
+            echo "$(date -Is) offsite: exporting advice tables to $OFFSITE_REMOTE"
+            python3 -I "$WORK_DIR/scripts/export-advice.py" "$BACKUP_DIR" "$OFFSITE_DIR" \
+                && find "$OFFSITE_DIR" -name 'advice-*.db' -mtime +14 -delete \
+                && rclone copy "$OFFSITE_DIR" "$OFFSITE_REMOTE" --include 'advice-*.db'
+        } >> "$STDIO_LOG" 2>&1 || status=1
     fi
 fi
 
