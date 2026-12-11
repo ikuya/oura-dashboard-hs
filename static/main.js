@@ -10,6 +10,7 @@ import { BASELINE_DAYS, AVERAGE_DAYS } from "./charts/baseline.js";
 import { SLEEP_DEBT_DAYS, REGULARITY_DAYS } from "./charts/sleepdebt.js";
 import { WARNING_BASELINE_DAYS } from "./charts/earlywarning.js";
 import { dailyCsvRows, downloadCsv } from "./export.js";
+import { setupChartHelp } from "./help.js";
 import { t, getLang, setLang, LANGS, adviceErrorText, applyStaticTexts } from "./i18n.js";
 
 // Shared across advice IIFEs
@@ -482,6 +483,8 @@ document.getElementById("hr-next-day").addEventListener("click", () => {
     if (e.key === "Escape" && expanded && !document.fullscreenElement) history.back();
   });
 })();
+
+setupChartHelp();
 
 // --- Advice comparison ---
 const COMPARISON_LABELS = { readiness: "Readiness", sleep: "Sleep", activity: "Activity" };

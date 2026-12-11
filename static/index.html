@@ -95,7 +95,7 @@
 
   <!-- Main scores chart -->
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="scores">
       <h2>Readiness / Sleep / Activity Scores</h2>
       <div class="chart-box"><canvas id="chart-scores"></canvas></div>
     </div>
@@ -103,13 +103,13 @@
 
   <!-- What made up each day's Readiness and Sleep score -->
   <div class="chart-row two-col">
-    <div class="chart-card">
+    <div class="chart-card" data-help="readiness-contributors">
       <h2>Readiness Contributors</h2>
       <div class="heatmap-legend"></div>
       <div class="chart-box heatmap" id="heatmap-readiness"></div>
       <div class="heatmap-detail" id="heatmap-readiness-detail"></div>
     </div>
-    <div class="chart-card">
+    <div class="chart-card" data-help="sleep-contributors">
       <h2>Sleep Contributors</h2>
       <div class="heatmap-legend"></div>
       <div class="chart-box heatmap" id="heatmap-sleep"></div>
@@ -119,7 +119,7 @@
 
   <!-- Sleep Restfulness + Efficiency -->
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="sleep-restfulness-efficiency">
       <h2>Sleep Restfulness, Efficiency &amp; Balance</h2>
       <div class="chart-box"><canvas id="chart-sleep-restfulness-efficiency"></canvas></div>
     </div>
@@ -127,7 +127,7 @@
 
   <!-- Sleep stages: one night, then the whole range -->
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="sleep-stages">
       <h2>Sleep Stages
         <span style="font-weight:400;text-transform:none;letter-spacing:0;">
           <span id="sleep-day-nav" class="chart-day-nav">
@@ -145,7 +145,7 @@
   </div>
 
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="sleep-stage-duration">
       <h2>Sleep Stage Duration
         <span id="stage-duration-note" class="chart-note" style="text-transform:none;letter-spacing:0;"></span>
       </h2>
@@ -154,14 +154,14 @@
   </div>
 
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="bedtime-wake">
       <h2>Bedtime / Wake</h2>
       <div class="chart-box tall"><canvas id="chart-bedtime-wake"></canvas></div>
     </div>
   </div>
 
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="sleep-debt">
       <h2>Sleep Debt / Regularity
         <span style="font-weight:400;text-transform:none;letter-spacing:0;">
           <span class="chart-day-nav" title="Nightly sleep target">
@@ -178,7 +178,7 @@
   </div>
 
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="nightly-vitals">
       <h2>Nightly HRV &amp; Heart Rate</h2>
       <div class="chart-box"><canvas id="chart-nightly-vitals"></canvas></div>
     </div>
@@ -186,13 +186,13 @@
 
   <!-- Correlations over the selected range -->
   <div class="chart-row two-col">
-    <div class="chart-card">
+    <div class="chart-card" data-help="bedtime-score">
       <h2>Bedtime vs Sleep Score
         <span id="bedtime-score-note" class="chart-note" style="text-transform:none;letter-spacing:0;"></span>
       </h2>
       <div class="chart-box"><canvas id="chart-bedtime-score"></canvas></div>
     </div>
-    <div class="chart-card">
+    <div class="chart-card" data-help="weekday">
       <h2>Scores by Weekday
         <span id="weekday-note" class="chart-note" style="text-transform:none;letter-spacing:0;"></span>
       </h2>
@@ -202,7 +202,7 @@
 
   <!-- What a day held against the next morning, over the selected range -->
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="next-day">
       <h2>Next-Day Effects
         <span style="font-weight:400;text-transform:none;letter-spacing:0;">
           <span id="next-day-cause" class="chart-mode-btns"></span>
@@ -217,12 +217,12 @@
 
   <!-- Tags, workouts and sessions logged in the Oura app, and the mornings after them -->
   <div class="chart-row two-col">
-    <div class="chart-card">
+    <div class="chart-card" data-help="events-timeline">
       <h2>Tags &amp; Workouts</h2>
       <div class="heatmap events-timeline" id="events-timeline"></div>
       <div class="heatmap-detail" id="events-timeline-detail"></div>
     </div>
-    <div class="chart-card">
+    <div class="chart-card" data-help="tag-effects">
       <h2>The Morning After
         <span class="chart-note" style="text-transform:none;letter-spacing:0;">mean next morning, ± vs the other days</span>
       </h2>
@@ -232,7 +232,7 @@
 
   <!-- Workouts: how much, how hard, and what followed -->
   <div class="chart-row two-col">
-    <div class="chart-card">
+    <div class="chart-card" data-help="workout-weeks">
       <h2>Workouts per Week
         <span style="font-weight:400;text-transform:none;letter-spacing:0;">
           <span id="workout-measures" class="chart-mode-btns"></span>
@@ -241,7 +241,7 @@
       </h2>
       <div class="chart-box"><canvas id="chart-workout-weeks"></canvas></div>
     </div>
-    <div class="chart-card">
+    <div class="chart-card" data-help="workout-hr">
       <h2>Heart Rate during Workouts
         <span class="chart-note" style="text-transform:none;letter-spacing:0;">mean per workout</span>
       </h2>
@@ -249,7 +249,7 @@
     </div>
   </div>
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="workout-recovery">
       <h2>Recovery after Consecutive Workout Days
         <span class="chart-note" style="text-transform:none;letter-spacing:0;">mean next morning; grey: fewer than 3 mornings</span>
       </h2>
@@ -259,13 +259,13 @@
 
   <!-- Stress + SpO2 -->
   <div class="chart-row two-col">
-    <div class="chart-card">
+    <div class="chart-card" data-help="stress">
       <h2>Stress vs Recovery (high minutes)
         <span id="stress-day-note" class="chart-note" style="text-transform:none;letter-spacing:0;"></span>
       </h2>
       <div class="chart-box"><canvas id="chart-stress"></canvas></div>
     </div>
-    <div class="chart-card">
+    <div class="chart-card" data-help="spo2">
       <h2>SpO2 / Breathing Disturbance</h2>
       <div class="chart-box"><canvas id="chart-spo2"></canvas></div>
     </div>
@@ -273,11 +273,11 @@
 
   <!-- Steps + Temperature -->
   <div class="chart-row two-col">
-    <div class="chart-card">
+    <div class="chart-card" data-help="steps">
       <h2>Daily Steps</h2>
       <div class="chart-box"><canvas id="chart-steps"></canvas></div>
     </div>
-    <div class="chart-card">
+    <div class="chart-card" data-help="temp">
       <h2>Body Temperature Deviation (°C)</h2>
       <div class="chart-box"><canvas id="chart-temp"></canvas></div>
     </div>
@@ -285,7 +285,7 @@
 
   <!-- Activity by intensity + sedentary time -->
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="activity-breakdown">
       <h2>Activity by Intensity / Sedentary Time</h2>
       <div class="chart-box"><canvas id="chart-activity-breakdown"></canvas></div>
     </div>
@@ -293,7 +293,7 @@
 
   <!-- When in the day the moving and the sitting happen -->
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="activity-rhythm">
       <h2>Daily Activity Rhythm</h2>
       <div class="heatmap-legend"></div>
       <div class="heatmap rhythm" id="activity-rhythm"></div>
@@ -304,7 +304,7 @@
 
   <!-- Heart Rate -->
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="hr">
       <h2>Heart Rate
         <span style="font-weight:400;text-transform:none;letter-spacing:0;">
           <span id="hr-range-note">(last 7 days)</span>
@@ -325,7 +325,7 @@
 
   <!-- Resilience -->
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="resilience">
       <h2>Resilience
         <span id="resilience-level-note" class="chart-note" style="text-transform:none;letter-spacing:0;"></span>
       </h2>
@@ -335,11 +335,11 @@
 
   <!-- Cardiovascular Age / VO2 Max -->
   <div class="chart-row two-col">
-    <div class="chart-card">
+    <div class="chart-card" data-help="cardio">
       <h2>Cardiovascular Age</h2>
       <div class="chart-box"><canvas id="chart-cardio"></canvas></div>
     </div>
-    <div class="chart-card">
+    <div class="chart-card" data-help="vo2">
       <h2>VO2 Max
         <span id="vo2-note" class="chart-note" style="text-transform:none;letter-spacing:0;"></span>
       </h2>
@@ -349,7 +349,7 @@
 
   <!-- Monthly averages over the whole history, whatever the range -->
   <div class="chart-row">
-    <div class="chart-card">
+    <div class="chart-card" data-help="monthly">
       <h2>Monthly Averages
         <span style="font-weight:400;text-transform:none;letter-spacing:0;">
           <span id="monthly-views" class="chart-mode-btns"></span>
