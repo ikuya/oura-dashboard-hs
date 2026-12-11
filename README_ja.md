@@ -201,53 +201,6 @@ stack exec oura-daily-sync
 `BACKUP_DIR` は既定で未設定（バックアップしない）で、`run_daily_sync.sh` が `backup/` を
 指定します。Oura から再取得できない Advice 履歴を守るのが目的です。
 
-#### Google Drive への暗号化オフサイトコピー
-
-マシンの外に出すのは Advice 履歴（`advice_history` と `advice_followups`）だけです。
-それ以外は Oura から再取得できるためです。`OFFSITE_REMOTE` を設定すると、
-`run_daily_sync.sh` が最新の `backup/oura-*.db` から、他のテーブルをすべて削った複製を
-`offsite/advice-YYYY-MM-DD.db` に作り、[rclone](https://rclone.org/) でアップロードします。
-未設定ならアップロードしません。Google Drive のリモートの上に `crypt` リモートを重ね、
-ファイル名と中身をマシンの外に出る前に暗号化します。初回のセットアップ:
-
-```bash
-sudo apt install rclone
-rclone config    # 1) リモート "gdrive" を作る: type drive, scope drive.file
-                 # 2) リモート "gdrive-crypt" を作る: type crypt,
-                 #    remote = gdrive:oura-backup, ファイル名も暗号化する
-```
-
-ブラウザのない Pi では、Drive の OAuth 認証をブラウザのあるマシンで
-`rclone authorize "drive"` を実行して済ませます。続いて crontab（`crontab -e`）で、
-スクリプトにリモート名を渡します。cron はシェルの環境変数を引き継がないので、
-ターミナルで `export` しても効きません。
-
-```
-0 9,11,17,23 * * * OFFSITE_REMOTE=gdrive-crypt: /home/if/work/oura-dashboard-hs/run_daily_sync.sh
-```
-
-結果は `log/oura-daily-sync.stdio.log` の `offsite:` で始まる行で確認できます。
-`run_advice.sh` が保存したアドバイスは、次の同期の実行で Drive に届きます。
-毎回の複製に Advice 履歴がすべて入っており、Drive 上のファイルは一切削除しないので、
-過去の分析結果はすべて残ります（1 日あたり約 0.4 MB。容量が気になったら手で古い
-ファイルを消してください）。14 日より古い `offsite/` 内のコピーだけは削除します。
-アップロードが `backup/` に触れることはありません。**crypt のパスワードと salt
-（`rclone config show`）は、このマシン以外の場所にも控えてください。** 失くすと
-アップロードしたコピーを復号できません。
-
-ディスクごと失った場合は、`rclone copy gdrive-crypt: ./offsite` で最新のコピーを取り戻し、
-アプリを一度起動して空の DB を作らせ、止めてから Advice を取り込みます。
-
-```bash
-python3 -I -c 'import sqlite3; c = sqlite3.connect("oura.db"); \
-  c.execute("ATTACH ? AS a", ("offsite/advice-YYYY-MM-DD.db",)); \
-  [c.execute(f"INSERT INTO {t} SELECT * FROM a.{t}") for t in ("advice_history", "advice_followups")]; \
-  c.commit()'
-```
-
-その後 Sync を押して、残りを Oura から取り直します。ローカルの全体コピーから復元する
-場合は、下の手順を使います。
-
 復元するときは、cron の同期・アドバイスの時刻を避けて、プロジェクトのディレクトリで
 次を実行します。
 
