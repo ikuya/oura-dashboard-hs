@@ -12,6 +12,8 @@ oura.db-wal
 restore-aside/
 log/
 backup/
+# Advice-only exports staged for the off-site copy (README)
+offsite/
 nohup.out
 *.hi
 *.o
