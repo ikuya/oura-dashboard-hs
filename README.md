@@ -233,55 +233,6 @@ but does not stop the sync.
 `run_daily_sync.sh` sets it to `backup/`. Oura can resend everything except
 the advice history, which is what the backups are for.
 
-#### Off-site copy to Google Drive (encrypted)
-
-Only the advice history (`advice_history` and `advice_followups`) is sent off
-the machine, because Oura can resend everything else. When `OFFSITE_REMOTE` is
-set, `run_daily_sync.sh` takes the newest `backup/oura-*.db`, writes a copy of it
-with every other table dropped to `offsite/advice-YYYY-MM-DD.db`, and uploads
-that with [rclone](https://rclone.org/). Unset, nothing is uploaded. Use a
-`crypt` remote on top of a Google Drive remote so file names and contents are
-encrypted before they leave the machine. One-time setup:
-
-```bash
-sudo apt install rclone
-rclone config    # 1) new remote "gdrive": type drive, scope drive.file
-                 # 2) new remote "gdrive-crypt": type crypt,
-                 #    remote = gdrive:oura-backup, encrypt file names too
-```
-
-On a headless Pi, the Drive OAuth step needs `rclone authorize "drive"` run on
-a machine with a browser. Then pass the remote to the script in the crontab
-(`crontab -e`). Cron does not inherit your shell's environment, so a plain
-`export` in a terminal has no effect:
-
-```
-0 9,11,17,23 * * * OFFSITE_REMOTE=gdrive-crypt: /home/if/work/oura-dashboard-hs/run_daily_sync.sh
-```
-
-Check the result in `log/oura-daily-sync.stdio.log` (lines starting with
-`offsite:`). Advice saved by `run_advice.sh` reaches Drive on the next sync run.
-Each export holds the whole advice history, and nothing is ever deleted from
-Drive, so every past analysis is kept (about 0.4 MB a day; delete old files by
-hand if that ever matters). Local copies in `offsite/` older than 14 days are
-removed; `backup/` is never touched by the upload. **Keep
-the crypt password and salt (`rclone config show`) somewhere other than this
-machine**: without them the uploaded copies cannot be decrypted.
-
-To restore from Drive when the whole disk is lost, fetch the newest copy with
-`rclone copy gdrive-crypt: ./offsite`, start the app once so it creates an empty
-database, stop it, and merge the advice in:
-
-```bash
-python3 -I -c 'import sqlite3; c = sqlite3.connect("oura.db"); \
-  c.execute("ATTACH ? AS a", ("offsite/advice-YYYY-MM-DD.db",)); \
-  [c.execute(f"INSERT INTO {t} SELECT * FROM a.{t}") for t in ("advice_history", "advice_followups")]; \
-  c.commit()'
-```
-
-Then press Sync to fetch the rest from Oura. For a restore from a local full
-copy, use the steps below.
-
 To restore, from the project directory, outside the cron sync and advice
 times:
 
