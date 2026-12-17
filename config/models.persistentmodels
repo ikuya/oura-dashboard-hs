@@ -1,6 +1,10 @@
 -- Persistent models for oura.db.
 -- Table and column names are pinned with sql= / explicit primary keys, so
 -- the schema does not follow Persistent's naming conventions.
+--
+-- oura.db is also read (read-only) by an external client, ikuya/oura-mcp.
+-- Renaming or dropping a table or column here breaks it, so check that
+-- repository's schema check before changing existing names.
 -- Syntax: https://github.com/yesodweb/persistent/blob/master/docs/Persistent-entity-syntax.md
 
 DailyMetric sql=daily_metrics
