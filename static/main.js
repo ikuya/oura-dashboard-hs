@@ -1,7 +1,7 @@
 import { apiFetch } from "./api.js";
 import { localDateStr, todayStr, daysAgoStr, setStatus, mainPeriod, syncFreshness, formatAge,
          adviceFreshness, parseSavedAt, recordedClock } from "./helpers.js";
-import { renderAll } from "./charts.js";
+import { renderAll, renderLastYear } from "./charts.js";
 import { renderHypnogram, renderSleepDebt, setupSleepTarget } from "./charts/sleep.js";
 import { renderMonthly } from "./charts/longterm.js";
 import { setupWorkoutMeasures } from "./charts/workouts.js";
@@ -83,6 +83,18 @@ async function loadSyncStatus() {
 }
 
 // --- Main load ---
+// The Next-Day Effects and Bedtime vs Sleep Score scatters use the past year,
+// whatever range is shown: a short range holds too few days for a meaningful
+// correlation, and the whole history would mix in habits from years ago.
+// Whole activity rows are megabytes over a span like that (per-minute
+// series), so only the fields the scatters read are requested.
+const LAST_YEAR_DAYS = 365;
+const LAST_YEAR_FIELDS = {
+  sleep: [],
+  activity: ["steps", "medium_activity_time", "high_activity_time"],
+  readiness: [],
+  stress: ["stress_high"],
+};
 async function loadData() {
   const { start, end } = state.customRange ?? { start: daysAgoStr(state.days), end: todayStr() };
   // The baselines need history before the range: the card compares the last
@@ -128,12 +140,57 @@ async function loadData() {
 
     renderAll(data, hrData, state);
     renderSleepStages();
+    loadLastYear().catch(console.error);
     await loadMonthly();
     setStatus("");
     await loadSyncStatus();
   } catch (e) {
     setStatus(`Error: ${e.message}`, true);
   }
+}
+
+// The past year's series for the correlation scatters. Throws on any failed
+// response, so a transient error is never kept as an empty year.
+async function fetchLastYear() {
+  const end = todayStr();
+  const query = (extra) => `start=${addDaysStr(end, -LAST_YEAR_DAYS)}&end=${end}${extra}`;
+  const json = async (res) => {
+    if (!res.ok) throw new Error(`${new URL(res.url, location.href).pathname}: ${res.status}`);
+    return res.json();
+  };
+  const names = Object.keys(LAST_YEAR_FIELDS);
+  const [sleepPeriods, ...rows] = await Promise.all([
+    apiFetch(`/api/sleep_periods?${query("")}`).then(json),
+    ...names.map((m) => apiFetch(
+      `/api/metrics/${m}?${query(`&fields=${LAST_YEAR_FIELDS[m].join(",")}`)}`).then(json)),
+  ]);
+  return {
+    day: end,
+    metrics: Object.fromEntries(names.map((m, i) => [m, rows[i]])),
+    sleepPeriods,
+  };
+}
+
+// Fetched once a day, off the main load: it is the heaviest read and the rest
+// of the page does not wait for it. Drawn when it arrives. A failed load is
+// shown as such and tried again on the next load. `lastYearToken` tells a
+// load that Sync has superseded to drop its (pre-sync) result.
+async function loadLastYear() {
+  if (state.lastYear?.day === todayStr()) return;
+  if (!state.lastYearLoading) {
+    const token = state.lastYearToken = {};
+    const current = () => state.lastYearToken === token;
+    state.lastYearFailed = false;
+    state.lastYearLoading = fetchLastYear().then(
+      (data) => { if (current()) state.lastYear = data; },
+      (e) => {
+        console.error("Last-year load failed:", e);
+        if (current()) state.lastYearFailed = true;
+      },
+    ).finally(() => { if (current()) state.lastYearLoading = null; });
+  }
+  await state.lastYearLoading;
+  renderLastYear(state);
 }
 
 // The whole history does not change with the range, so it is fetched once.
@@ -181,6 +238,7 @@ document.getElementById("sync-btn").addEventListener("click", async () => {
       setStatus(msg);
     }
     state.monthly = null;
+    Object.assign(state, { lastYear: null, lastYearLoading: null, lastYearToken: null });
     await loadData();
   } catch (e) {
     setStatus(`Sync error: ${e.message}`, true);

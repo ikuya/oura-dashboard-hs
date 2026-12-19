@@ -7,8 +7,16 @@ import { WEEKDAY_ORDER, isWeekend, linearFit, weekdayAverages } from "./stats.js
 
 // --- Correlations ---
 
-// Both views follow the selected range, so 7d says little and 90d/180d is
-// where they are meant to be read. The sample counts are shown for that reason.
+// Both scatters use the past year whatever range is shown (a short range holds
+// too few nights to read a correlation from); the sample counts are shown too.
+// `loaded` is { metrics, periods } for that year, or null while it is loading,
+// which draws an empty chart (so does a `failed` one, with a note saying so).
+const NO_DAYS = { metrics: {}, periods: [] };
+
+const pastYearNote = (loaded, points, fit) => (loaded == null ? "Loading past-year data…"
+  : loaded.failed ? "Failed to load past-year data"
+  : points.length === 0 ? "" : `Past year · ${fitNote(points, fit)}`);
+
 // One point per night: when the main period started (as on the Bedtime / Wake
 // chart) against that day's sleep score. Both are dated by the morning, so a
 // Saturday point is Friday night's sleep.
@@ -54,12 +62,13 @@ const fitNote = (points, fit) => (points.length === 0 ? ""
   : fit == null ? `n=${points.length}`
   : `r = ${fit.r.toFixed(2)}, n=${points.length}`);
 
-export function renderBedtimeScore(periods, sleep, state) {
-  const points = bedtimeScorePoints(periods, sleep);
+export function renderBedtimeScore(loaded, state) {
+  const source = loaded ?? NO_DAYS;
+  const points = bedtimeScorePoints(source.periods, source.metrics.sleep ?? []);
   const fit = linearFit(points);
   const xs = points.map((p) => p.x);
 
-  document.getElementById("bedtime-score-note").textContent = fitNote(points, fit);
+  document.getElementById("bedtime-score-note").textContent = pastYearNote(loaded, points, fit);
 
   const scatter = (label, color, pick) => ({
     type: "scatter",
@@ -196,14 +205,12 @@ function shiftedValues(records, value) {
     [addDaysStr(day, 1), { x, causeDay: day }]));
 }
 
-// One point per morning in the range that has both the outcome and the cause.
-// The causes come from `source`, which reaches back past the range, so the
-// range's first morning still gets the day before it.
-export function nextDayPoints(source, cause, outcome, rangeStart) {
+// One point per morning that has both the outcome and the cause.
+export function nextDayPoints(source, cause, outcome) {
   const causes = cause.byDay(source);
   return [...outcome.byDay(source)].flatMap(([day, y]) => {
     const c = causes.get(day);
-    return c && (rangeStart == null || day >= rangeStart) ? [{ x: c.x, y, day, causeDay: c.causeDay }] : [];
+    return c ? [{ x: c.x, y, day, causeDay: c.causeDay }] : [];
   });
 }
 
@@ -222,18 +229,18 @@ function renderChoice(id, options, selected, suffix, onPick) {
   }));
 }
 
-// `source` is { metrics, periods } covering the range and the days before it.
-export function renderNextDay(source, state) {
+export function renderNextDay(loaded, state) {
+  const source = loaded ?? NO_DAYS;
   const pick = state.nextDay;
   const cause = NEXT_DAY_CAUSES.find((c) => c.key === pick.cause) ?? NEXT_DAY_CAUSES[0];
   const outcome = NEXT_DAY_OUTCOMES.find((o) => o.key === pick.outcome) ?? NEXT_DAY_OUTCOMES[0];
   const rerender = (change) => {
     Object.assign(state.nextDay, change);
-    renderNextDay(source, state);
+    renderNextDay(loaded, state);
   };
 
   const fits = new Map(NEXT_DAY_CAUSES.map((c) =>
-    [c.key, linearFit(nextDayPoints(source, c, outcome, state.rangeStart))]));
+    [c.key, linearFit(nextDayPoints(source, c, outcome))]));
   renderChoice("next-day-cause", NEXT_DAY_CAUSES, cause.key, (c) => {
     const fit = fits.get(c.key);
     return fit ? ` ${signedR(fit.r)}` : "";
@@ -241,10 +248,10 @@ export function renderNextDay(source, state) {
   renderChoice("next-day-outcome", NEXT_DAY_OUTCOMES, outcome.key, () => "",
                (key) => rerender({ outcome: key }));
 
-  const points = nextDayPoints(source, cause, outcome, state.rangeStart);
+  const points = nextDayPoints(source, cause, outcome);
   const fit = fits.get(cause.key);
   const xs = points.map((p) => p.x);
-  document.getElementById("next-day-note").textContent = fitNote(points, fit);
+  document.getElementById("next-day-note").textContent = pastYearNote(loaded, points, fit);
 
   makeChart("chart-next-day", state.charts, {
     type: "scatter",

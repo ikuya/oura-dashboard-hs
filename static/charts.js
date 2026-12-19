@@ -18,6 +18,19 @@ import { renderStressRecovery } from "./charts/stress.js";
 import { renderActivityBreakdown, renderSteps, renderActivityRhythm } from "./charts/activity.js";
 import { renderWorkoutWeeks, renderWorkoutHeartRate, renderWorkoutRecovery } from "./charts/workouts.js";
 
+// The past year, for the correlation scatters: null while it is loading, and
+// an empty one marked `failed` when the load did not succeed.
+const lastYearSource = (state) => (state.lastYear
+  ? { metrics: state.lastYear.metrics, periods: state.lastYear.sleepPeriods }
+  : state.lastYearFailed ? { failed: true, metrics: {}, periods: [] } : null);
+
+// The scatters that do not follow the selected range.
+export function renderLastYear(state) {
+  const source = lastYearSource(state);
+  renderBedtimeScore(source, state);
+  renderNextDay(source, state);
+}
+
 // `data` and `state.sleepPeriods` cover the selected range; `state.history`
 // holds the same series reaching back far enough for the baselines.
 export function renderAll(data, hrData, state) {
@@ -50,13 +63,12 @@ export function renderAll(data, hrData, state) {
   renderBedtimeWake(periods, state);
   renderSleepDebt(state.history?.sleepPeriods ?? periods, past("sleep"), state);
   renderNightlyVitals(periods, vitalsHistory, state, warningDays);
-  renderBedtimeScore(periods, sleep, state);
   renderWeekdayAverages([
     { label: "Readiness", records: readiness, color: SERIES_AQUA },
     { label: "Sleep", records: sleep, color: SERIES_BLUE },
     { label: "Activity", records: activity, color: SERIES_ORANGE },
   ], state);
-  renderNextDay({ metrics: history, periods: state.history?.sleepPeriods ?? periods }, state);
+  renderLastYear(state);
   const events = state.events ?? {};
   renderEventTimeline(events, state);
   renderTagEffects(events, { metrics: history, periods: state.history?.sleepPeriods ?? periods }, state);
