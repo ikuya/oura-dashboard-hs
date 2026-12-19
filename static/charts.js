@@ -18,10 +18,11 @@ import { renderStressRecovery } from "./charts/stress.js";
 import { renderActivityBreakdown, renderSteps, renderActivityRhythm } from "./charts/activity.js";
 import { renderWorkoutWeeks, renderWorkoutHeartRate, renderWorkoutRecovery } from "./charts/workouts.js";
 
-// The past year, for the correlation scatters; null while it is still loading.
+// The past year, for the correlation scatters: null while it is loading, and
+// an empty one marked `failed` when the load did not succeed.
 const lastYearSource = (state) => (state.lastYear
   ? { metrics: state.lastYear.metrics, periods: state.lastYear.sleepPeriods }
-  : null);
+  : state.lastYearFailed ? { failed: true, metrics: {}, periods: [] } : null);
 
 // The scatters that do not follow the selected range.
 export function renderLastYear(state) {

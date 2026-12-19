@@ -83,11 +83,11 @@ async function loadSyncStatus() {
 }
 
 // --- Main load ---
-// The Next-Day Effects and Bedtime vs Sleep Score scatters use the past year, whatever range is shown: a
-// short range holds too few days for a meaningful correlation, and the whole
-// history would mix in habits from years ago. Whole activity rows are megabytes
-// over a span like that (per-minute series), so only the fields it reads are
-// requested.
+// The Next-Day Effects and Bedtime vs Sleep Score scatters use the past year,
+// whatever range is shown: a short range holds too few days for a meaningful
+// correlation, and the whole history would mix in habits from years ago.
+// Whole activity rows are megabytes over a span like that (per-minute
+// series), so only the fields the scatters read are requested.
 const LAST_YEAR_DAYS = 365;
 const LAST_YEAR_FIELDS = {
   sleep: [],
@@ -140,7 +140,7 @@ async function loadData() {
 
     renderAll(data, hrData, state);
     renderSleepStages();
-    loadLastYear();
+    loadLastYear().catch(console.error);
     await loadMonthly();
     setStatus("");
     await loadSyncStatus();
@@ -149,29 +149,48 @@ async function loadData() {
   }
 }
 
+// The past year's series for the correlation scatters. Throws on any failed
+// response, so a transient error is never kept as an empty year.
+async function fetchLastYear() {
+  const end = todayStr();
+  const query = (extra) => `start=${addDaysStr(end, -LAST_YEAR_DAYS)}&end=${end}${extra}`;
+  const json = async (res) => {
+    if (!res.ok) throw new Error(`${new URL(res.url, location.href).pathname}: ${res.status}`);
+    return res.json();
+  };
+  const names = Object.keys(LAST_YEAR_FIELDS);
+  const [sleepPeriods, ...rows] = await Promise.all([
+    apiFetch(`/api/sleep_periods?${query("")}`).then(json),
+    ...names.map((m) => apiFetch(
+      `/api/metrics/${m}?${query(`&fields=${LAST_YEAR_FIELDS[m].join(",")}`)}`).then(json)),
+  ]);
+  return {
+    day: end,
+    metrics: Object.fromEntries(names.map((m, i) => [m, rows[i]])),
+    sleepPeriods,
+  };
+}
+
 // Fetched once a day, off the main load: it is the heaviest read and the rest
-// of the page does not wait for it. Drawn when it arrives.
+// of the page does not wait for it. Drawn when it arrives. A failed load is
+// shown as such and tried again on the next load. `lastYearToken` tells a
+// load that Sync has superseded to drop its (pre-sync) result.
 async function loadLastYear() {
   if (state.lastYear?.day === todayStr()) return;
-  state.lastYearLoading ??= (async () => {
-    const end = todayStr();
-    const query = (extra) => `start=${addDaysStr(end, -LAST_YEAR_DAYS)}&end=${end}${extra}`;
-    const names = Object.keys(LAST_YEAR_FIELDS);
-    const [periodsRes, ...metricRes] = await Promise.all([
-      apiFetch(`/api/sleep_periods?${query("")}`),
-      ...names.map((m) => apiFetch(
-        `/api/metrics/${m}?${query(`&fields=${LAST_YEAR_FIELDS[m].join(",")}`)}`)),
-    ]);
-    const rows = await Promise.all(metricRes.map(async (r) => (r.ok ? r.json() : [])));
-    state.lastYear = {
-      day: end,
-      metrics: Object.fromEntries(names.map((m, i) => [m, rows[i]])),
-      sleepPeriods: periodsRes.ok ? await periodsRes.json() : [],
-    };
-  })().catch((e) => console.error("Last-year load failed:", e))
-    .finally(() => { state.lastYearLoading = null; });
+  if (!state.lastYearLoading) {
+    const token = state.lastYearToken = {};
+    const current = () => state.lastYearToken === token;
+    state.lastYearFailed = false;
+    state.lastYearLoading = fetchLastYear().then(
+      (data) => { if (current()) state.lastYear = data; },
+      (e) => {
+        console.error("Last-year load failed:", e);
+        if (current()) state.lastYearFailed = true;
+      },
+    ).finally(() => { if (current()) state.lastYearLoading = null; });
+  }
   await state.lastYearLoading;
-  if (state.lastYear) renderLastYear(state);
+  renderLastYear(state);
 }
 
 // The whole history does not change with the range, so it is fetched once.
@@ -219,7 +238,7 @@ document.getElementById("sync-btn").addEventListener("click", async () => {
       setStatus(msg);
     }
     state.monthly = null;
-    state.lastYear = null;
+    Object.assign(state, { lastYear: null, lastYearLoading: null, lastYearToken: null });
     await loadData();
   } catch (e) {
     setStatus(`Sync error: ${e.message}`, true);

@@ -10,8 +10,12 @@ import { WEEKDAY_ORDER, isWeekend, linearFit, weekdayAverages } from "./stats.js
 // Both scatters use the past year whatever range is shown (a short range holds
 // too few nights to read a correlation from); the sample counts are shown too.
 // `loaded` is { metrics, periods } for that year, or null while it is loading,
-// which draws an empty chart.
+// which draws an empty chart (so does a `failed` one, with a note saying so).
 const NO_DAYS = { metrics: {}, periods: [] };
+
+const pastYearNote = (loaded, points, fit) => (loaded == null ? "Loading past-year data…"
+  : loaded.failed ? "Failed to load past-year data"
+  : points.length === 0 ? "" : `Past year · ${fitNote(points, fit)}`);
 
 // One point per night: when the main period started (as on the Bedtime / Wake
 // chart) against that day's sleep score. Both are dated by the morning, so a
@@ -64,8 +68,7 @@ export function renderBedtimeScore(loaded, state) {
   const fit = linearFit(points);
   const xs = points.map((p) => p.x);
 
-  document.getElementById("bedtime-score-note").textContent = loaded == null
-    ? "Loading past-year data…" : points.length === 0 ? "" : `Past year · ${fitNote(points, fit)}`;
+  document.getElementById("bedtime-score-note").textContent = pastYearNote(loaded, points, fit);
 
   const scatter = (label, color, pick) => ({
     type: "scatter",
@@ -248,8 +251,7 @@ export function renderNextDay(loaded, state) {
   const points = nextDayPoints(source, cause, outcome);
   const fit = fits.get(cause.key);
   const xs = points.map((p) => p.x);
-  document.getElementById("next-day-note").textContent = loaded == null ? "Loading past-year data…"
-    : points.length === 0 ? "" : `Past year · ${fitNote(points, fit)}`;
+  document.getElementById("next-day-note").textContent = pastYearNote(loaded, points, fit);
 
   makeChart("chart-next-day", state.charts, {
     type: "scatter",
