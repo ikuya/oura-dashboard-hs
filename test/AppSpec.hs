@@ -137,6 +137,50 @@ spec = do
             get (MetricR "unknown")
             statusIs 400
 
+        it "fields keeps day, score and the named fields only" $ do
+            login
+            insertMetric "activity" "2024-01-10" (Just 84)
+                "{\"steps\":8000,\"class_5_min\":\"1122\",\"met\":{\"interval\":60}}"
+            request $ setMethod "GET" >> setUrl (MetricR "activity")
+                >> addGetParam "fields" "steps"
+                >> addGetParam "start" "2024-01-01" >> addGetParam "end" "2024-01-31"
+            statusIs 200
+            bodyContains "\"day\":\"2024-01-10\""
+            bodyContains "\"score\":84"
+            bodyContains "\"steps\":8000"
+            bodyNotContains "class_5_min"
+            bodyNotContains "interval"
+
+        it "fields tolerates spaces and empty items" $ do
+            login
+            insertMetric "activity" "2024-01-10" (Just 84)
+                "{\"steps\":8000,\"class_5_min\":\"1122\"}"
+            request $ setMethod "GET" >> setUrl (MetricR "activity")
+                >> addGetParam "fields" " steps , ,"
+                >> addGetParam "start" "2024-01-01" >> addGetParam "end" "2024-01-31"
+            statusIs 200
+            bodyContains "\"steps\":8000"
+            bodyNotContains "class_5_min"
+
+        it "an empty fields value leaves day and score only" $ do
+            login
+            insertMetric "activity" "2024-01-10" (Just 84) "{\"steps\":8000}"
+            request $ setMethod "GET" >> setUrl (MetricR "activity")
+                >> addGetParam "fields" ""
+                >> addGetParam "start" "2024-01-01" >> addGetParam "end" "2024-01-31"
+            statusIs 200
+            bodyContains "\"score\":84"
+            bodyNotContains "steps"
+
+        it "without fields the whole row is returned" $ do
+            login
+            insertMetric "activity" "2024-01-10" (Just 84)
+                "{\"steps\":8000,\"class_5_min\":\"1122\"}"
+            request $ setMethod "GET" >> setUrl (MetricR "activity")
+                >> addGetParam "start" "2024-01-01" >> addGetParam "end" "2024-01-31"
+            statusIs 200
+            bodyContains "class_5_min"
+
         it "an invalid date query param returns 400" $ do
             login
             request $ setMethod "GET" >> setUrl MetricsR
