@@ -1,7 +1,8 @@
 import { apiFetch } from "./api.js";
 import { localDateStr, todayStr, daysAgoStr, setStatus, mainPeriod, syncFreshness, formatAge,
          adviceFreshness, parseSavedAt, recordedClock } from "./helpers.js";
-import { renderAll } from "./charts.js";
+import { renderAll, allTimeSource } from "./charts.js";
+import { renderNextDay } from "./charts/correlation.js";
 import { renderHypnogram, renderSleepDebt, setupSleepTarget } from "./charts/sleep.js";
 import { renderMonthly } from "./charts/longterm.js";
 import { setupWorkoutMeasures } from "./charts/workouts.js";
@@ -83,9 +84,15 @@ async function loadSyncStatus() {
 }
 
 // --- Main load ---
-// Metrics behind the Next-Day Effects scatter, fetched from the start of the data.
-const ALL_TIME_METRICS = ["activity", "readiness", "stress"];
+// The Next-Day Effects scatter uses every day on record. Whole activity rows
+// are megabytes over that span (per-minute series), so only the fields it
+// reads are requested.
 const ALL_TIME_START = "2020-01-01";
+const ALL_TIME_FIELDS = {
+  activity: ["steps", "medium_activity_time", "high_activity_time"],
+  readiness: [],
+  stress: ["stress_high"],
+};
 async function loadData() {
   const { start, end } = state.customRange ?? { start: daysAgoStr(state.days), end: todayStr() };
   // The baselines need history before the range: the card compares the last
@@ -102,7 +109,7 @@ async function loadData() {
   setStatus("Loading...");
 
   try {
-    const [metricsRes, hrRes, sleepRes, eventsRes, vo2Res, workoutHrRes, ...allTimeRes] = await Promise.all([
+    const [metricsRes, hrRes, sleepRes, eventsRes, vo2Res, workoutHrRes] = await Promise.all([
       apiFetch(`/api/metrics?start=${historyStart}&end=${end}`),
       apiFetch(`/api/heartrate?start=${hrStart}&end=${hrEnd}`),
       apiFetch(`/api/sleep_periods?start=${historyStart}&end=${end}`),
@@ -110,9 +117,6 @@ async function loadData() {
       // Measured so rarely that the latest one is often older than the range.
       apiFetch(`/api/metrics/vo2_max?start=2020-01-01&end=${end}`),
       apiFetch(`/api/workout_heartrate?start=${start}&end=${end}`),
-      // Next-Day Effects uses every day on record, whatever range is shown.
-      ...ALL_TIME_METRICS.map((m) => apiFetch(`/api/metrics/${m}?start=${ALL_TIME_START}&end=${todayStr()}`)),
-      apiFetch(`/api/sleep_periods?start=${ALL_TIME_START}&end=${todayStr()}`),
     ]);
 
     if (!metricsRes.ok) throw new Error(`Metrics fetch failed: ${metricsRes.status}`);
@@ -127,13 +131,6 @@ async function loadData() {
     state.rangeEnd = end;
     state.rangeData = data;
     state.history = { metrics: metricsHistory, sleepPeriods: sleepHistory };
-    const allTimeRows = await Promise.all(allTimeRes.slice(0, ALL_TIME_METRICS.length)
-      .map(async (r) => (r.ok ? r.json() : [])));
-    const allTimePeriods = allTimeRes.at(-1)?.ok ? await allTimeRes.at(-1).json() : [];
-    state.allTime = {
-      metrics: Object.fromEntries(ALL_TIME_METRICS.map((m, i) => [m, allTimeRows[i]])),
-      sleepPeriods: allTimePeriods,
-    };
     state.sleepPeriods = sleepHistory.filter(inRange);
     state.events = events;
     state.latestVo2Max = vo2Res.ok ? (await vo2Res.json()).at(-1) ?? null : null;
@@ -141,12 +138,38 @@ async function loadData() {
 
     renderAll(data, hrData, state);
     renderSleepStages();
+    loadAllTime();
     await loadMonthly();
     setStatus("");
     await loadSyncStatus();
   } catch (e) {
     setStatus(`Error: ${e.message}`, true);
   }
+}
+
+// Fetched once a day, off the main load: it is the heaviest read and the rest
+// of the page does not wait for it. Drawn when it arrives.
+async function loadAllTime() {
+  if (state.allTime?.day === todayStr()) return;
+  state.allTimeLoading ??= (async () => {
+    const end = todayStr();
+    const query = (extra) => `start=${ALL_TIME_START}&end=${end}${extra}`;
+    const names = Object.keys(ALL_TIME_FIELDS);
+    const [periodsRes, ...metricRes] = await Promise.all([
+      apiFetch(`/api/sleep_periods?${query("")}`),
+      ...names.map((m) => apiFetch(
+        `/api/metrics/${m}?${query(`&fields=${ALL_TIME_FIELDS[m].join(",")}`)}`)),
+    ]);
+    const rows = await Promise.all(metricRes.map(async (r) => (r.ok ? r.json() : [])));
+    state.allTime = {
+      day: end,
+      metrics: Object.fromEntries(names.map((m, i) => [m, rows[i]])),
+      sleepPeriods: periodsRes.ok ? await periodsRes.json() : [],
+    };
+  })().catch((e) => console.error("All-time load failed:", e))
+    .finally(() => { state.allTimeLoading = null; });
+  await state.allTimeLoading;
+  if (state.allTime) renderNextDay(allTimeSource(state), state);
 }
 
 // The whole history does not change with the range, so it is fetched once.
@@ -194,6 +217,7 @@ document.getElementById("sync-btn").addEventListener("click", async () => {
       setStatus(msg);
     }
     state.monthly = null;
+    state.allTime = null;
     await loadData();
   } catch (e) {
     setStatus(`Sync error: ${e.message}`, true);

@@ -221,14 +221,18 @@ function renderChoice(id, options, selected, suffix, onPick) {
 }
 
 // `source` is { metrics, periods } covering every day on record, so the
-// scatter does not depend on the range shown.
-export function renderNextDay(source, state) {
+// scatter does not depend on the range shown. It is null while that is still
+// loading, which draws an empty chart.
+const NO_DAYS = { metrics: {}, periods: [] };
+
+export function renderNextDay(loaded, state) {
+  const source = loaded ?? NO_DAYS;
   const pick = state.nextDay;
   const cause = NEXT_DAY_CAUSES.find((c) => c.key === pick.cause) ?? NEXT_DAY_CAUSES[0];
   const outcome = NEXT_DAY_OUTCOMES.find((o) => o.key === pick.outcome) ?? NEXT_DAY_OUTCOMES[0];
   const rerender = (change) => {
     Object.assign(state.nextDay, change);
-    renderNextDay(source, state);
+    renderNextDay(loaded, state);
   };
 
   const fits = new Map(NEXT_DAY_CAUSES.map((c) =>
@@ -243,8 +247,8 @@ export function renderNextDay(source, state) {
   const points = nextDayPoints(source, cause, outcome);
   const fit = fits.get(cause.key);
   const xs = points.map((p) => p.x);
-  document.getElementById("next-day-note").textContent =
-    points.length === 0 ? "" : `All time · ${fitNote(points, fit)}`;
+  document.getElementById("next-day-note").textContent = loaded == null ? "Loading all-time data…"
+    : points.length === 0 ? "" : `All time · ${fitNote(points, fit)}`;
 
   makeChart("chart-next-day", state.charts, {
     type: "scatter",

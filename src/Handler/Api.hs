@@ -10,6 +10,8 @@ module Handler.Api where
 
 import Import
 import qualified Data.Aeson as A
+import qualified Data.Aeson.Key as K
+import qualified Data.Aeson.KeyMap as KM
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import Network.HTTP.Types (status202, status400, status500)
@@ -55,7 +57,7 @@ getMetricsR :: Handler Value
 getMetricsR = do
     range <- parseRange
     requested <- lookupGetParam "metric"
-    let names = maybe [] (filter (not . null) . map T.strip . T.splitOn ",") requested
+    let names = maybe [] commaList requested
         metrics = case requested of
             Nothing -> allDailyMetrics
             Just _  -> mapMaybe parseDailyMetric names
@@ -71,8 +73,21 @@ getMetricR name = do
                     return
                     (parseDailyMetric name)
     range <- parseRange
+    fields <- lookupGetParam "fields"
     rows <- runDB $ Db.getDailyMetrics metric range
-    returnJson rows
+    returnJson (maybe rows (\f -> map (onlyFields (commaList f)) rows) fields)
+
+-- | The non-empty, trimmed items of a comma-separated query value.
+commaList :: Text -> [Text]
+commaList = filter (not . null) . map T.strip . T.splitOn ","
+
+-- | Keep @day@ and @score@ plus the named fields of a metric row. A row
+-- carries bulky series (the activity row holds per-minute data), so a client
+-- that wants a few fields over the whole history asks for just those.
+onlyFields :: [Text] -> A.Value -> A.Value
+onlyFields names (A.Object o) = A.Object (KM.filterWithKey (\k _ -> k `elem` keep) o)
+  where keep = "day" : "score" : map K.fromText names
+onlyFields _ v = v
 
 -- | The monthly means over every stored day, for the long-term view. Unlike
 -- the other reads it takes no range: its point is the whole history. That
