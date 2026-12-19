@@ -110,6 +110,9 @@ async function loadData() {
       // Measured so rarely that the latest one is often older than the range.
       apiFetch(`/api/metrics/vo2_max?start=2020-01-01&end=${end}`),
       apiFetch(`/api/workout_heartrate?start=${start}&end=${end}`),
+      // Next-Day Effects uses every day on record, whatever range is shown.
+      ...ALL_TIME_METRICS.map((m) => apiFetch(`/api/metrics/${m}?start=${ALL_TIME_START}&end=${todayStr()}`)),
+      apiFetch(`/api/sleep_periods?start=${ALL_TIME_START}&end=${todayStr()}`),
     ]);
 
     if (!metricsRes.ok) throw new Error(`Metrics fetch failed: ${metricsRes.status}`);
