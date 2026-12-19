@@ -196,7 +196,7 @@ function shiftedValues(records, value) {
     [addDaysStr(day, 1), { x, causeDay: day }]));
 }
 
-// One point per morning on record that has both the outcome and the cause.
+// One point per morning that has both the outcome and the cause.
 export function nextDayPoints(source, cause, outcome) {
   const causes = cause.byDay(source);
   return [...outcome.byDay(source)].flatMap(([day, y]) => {
@@ -220,8 +220,8 @@ function renderChoice(id, options, selected, suffix, onPick) {
   }));
 }
 
-// `source` is { metrics, periods } covering every day on record, so the
-// scatter does not depend on the range shown. It is null while that is still
+// `source` is { metrics, periods } covering the past year, so the scatter
+// does not depend on the range shown. It is null while that is still
 // loading, which draws an empty chart.
 const NO_DAYS = { metrics: {}, periods: [] };
 
@@ -247,8 +247,8 @@ export function renderNextDay(loaded, state) {
   const points = nextDayPoints(source, cause, outcome);
   const fit = fits.get(cause.key);
   const xs = points.map((p) => p.x);
-  document.getElementById("next-day-note").textContent = loaded == null ? "Loading all-time data…"
-    : points.length === 0 ? "" : `All time · ${fitNote(points, fit)}`;
+  document.getElementById("next-day-note").textContent = loaded == null ? "Loading past-year data…"
+    : points.length === 0 ? "" : `Past year · ${fitNote(points, fit)}`;
 
   makeChart("chart-next-day", state.charts, {
     type: "scatter",

@@ -1,7 +1,7 @@
 import { apiFetch } from "./api.js";
 import { localDateStr, todayStr, daysAgoStr, setStatus, mainPeriod, syncFreshness, formatAge,
          adviceFreshness, parseSavedAt, recordedClock } from "./helpers.js";
-import { renderAll, allTimeSource } from "./charts.js";
+import { renderAll, lastYearSource } from "./charts.js";
 import { renderNextDay } from "./charts/correlation.js";
 import { renderHypnogram, renderSleepDebt, setupSleepTarget } from "./charts/sleep.js";
 import { renderMonthly } from "./charts/longterm.js";
@@ -84,11 +84,13 @@ async function loadSyncStatus() {
 }
 
 // --- Main load ---
-// The Next-Day Effects scatter uses every day on record. Whole activity rows
-// are megabytes over that span (per-minute series), so only the fields it
-// reads are requested.
-const ALL_TIME_START = "2020-01-01";
-const ALL_TIME_FIELDS = {
+// The Next-Day Effects scatter uses the past year, whatever range is shown: a
+// short range holds too few days for a meaningful correlation, and the whole
+// history would mix in habits from years ago. Whole activity rows are megabytes
+// over a span like that (per-minute series), so only the fields it reads are
+// requested.
+const LAST_YEAR_DAYS = 365;
+const LAST_YEAR_FIELDS = {
   activity: ["steps", "medium_activity_time", "high_activity_time"],
   readiness: [],
   stress: ["stress_high"],
@@ -138,7 +140,7 @@ async function loadData() {
 
     renderAll(data, hrData, state);
     renderSleepStages();
-    loadAllTime();
+    loadLastYear();
     await loadMonthly();
     setStatus("");
     await loadSyncStatus();
@@ -149,27 +151,27 @@ async function loadData() {
 
 // Fetched once a day, off the main load: it is the heaviest read and the rest
 // of the page does not wait for it. Drawn when it arrives.
-async function loadAllTime() {
-  if (state.allTime?.day === todayStr()) return;
-  state.allTimeLoading ??= (async () => {
+async function loadLastYear() {
+  if (state.lastYear?.day === todayStr()) return;
+  state.lastYearLoading ??= (async () => {
     const end = todayStr();
-    const query = (extra) => `start=${ALL_TIME_START}&end=${end}${extra}`;
-    const names = Object.keys(ALL_TIME_FIELDS);
+    const query = (extra) => `start=${addDaysStr(end, -LAST_YEAR_DAYS)}&end=${end}${extra}`;
+    const names = Object.keys(LAST_YEAR_FIELDS);
     const [periodsRes, ...metricRes] = await Promise.all([
       apiFetch(`/api/sleep_periods?${query("")}`),
       ...names.map((m) => apiFetch(
-        `/api/metrics/${m}?${query(`&fields=${ALL_TIME_FIELDS[m].join(",")}`)}`)),
+        `/api/metrics/${m}?${query(`&fields=${LAST_YEAR_FIELDS[m].join(",")}`)}`)),
     ]);
     const rows = await Promise.all(metricRes.map(async (r) => (r.ok ? r.json() : [])));
-    state.allTime = {
+    state.lastYear = {
       day: end,
       metrics: Object.fromEntries(names.map((m, i) => [m, rows[i]])),
       sleepPeriods: periodsRes.ok ? await periodsRes.json() : [],
     };
-  })().catch((e) => console.error("All-time load failed:", e))
-    .finally(() => { state.allTimeLoading = null; });
-  await state.allTimeLoading;
-  if (state.allTime) renderNextDay(allTimeSource(state), state);
+  })().catch((e) => console.error("Last-year load failed:", e))
+    .finally(() => { state.lastYearLoading = null; });
+  await state.lastYearLoading;
+  if (state.lastYear) renderNextDay(lastYearSource(state), state);
 }
 
 // The whole history does not change with the range, so it is fetched once.
@@ -217,7 +219,7 @@ document.getElementById("sync-btn").addEventListener("click", async () => {
       setStatus(msg);
     }
     state.monthly = null;
-    state.allTime = null;
+    state.lastYear = null;
     await loadData();
   } catch (e) {
     setStatus(`Sync error: ${e.message}`, true);

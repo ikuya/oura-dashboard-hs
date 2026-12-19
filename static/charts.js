@@ -18,9 +18,9 @@ import { renderStressRecovery } from "./charts/stress.js";
 import { renderActivityBreakdown, renderSteps, renderActivityRhythm } from "./charts/activity.js";
 import { renderWorkoutWeeks, renderWorkoutHeartRate, renderWorkoutRecovery } from "./charts/workouts.js";
 
-// Every day on record, for Next-Day Effects; null while it is still loading.
-export const allTimeSource = (state) => (state.allTime
-  ? { metrics: state.allTime.metrics, periods: state.allTime.sleepPeriods }
+// The past year, for Next-Day Effects; null while it is still loading.
+export const lastYearSource = (state) => (state.lastYear
+  ? { metrics: state.lastYear.metrics, periods: state.lastYear.sleepPeriods }
   : null);
 
 // `data` and `state.sleepPeriods` cover the selected range; `state.history`
@@ -61,7 +61,7 @@ export function renderAll(data, hrData, state) {
     { label: "Sleep", records: sleep, color: SERIES_BLUE },
     { label: "Activity", records: activity, color: SERIES_ORANGE },
   ], state);
-  renderNextDay(allTimeSource(state), state);
+  renderNextDay(lastYearSource(state), state);
   const events = state.events ?? {};
   renderEventTimeline(events, state);
   renderTagEffects(events, { metrics: history, periods: state.history?.sleepPeriods ?? periods }, state);
