@@ -56,7 +56,9 @@ export function renderAll(data, hrData, state) {
     { label: "Sleep", records: sleep, color: SERIES_BLUE },
     { label: "Activity", records: activity, color: SERIES_ORANGE },
   ], state);
-  renderNextDay({ metrics: history, periods: state.history?.sleepPeriods ?? periods }, state);
+  renderNextDay(state.allTime
+    ? { metrics: state.allTime.metrics, periods: state.allTime.sleepPeriods }
+    : { metrics: history, periods: state.history?.sleepPeriods ?? periods }, state);
   const events = state.events ?? {};
   renderEventTimeline(events, state);
   renderTagEffects(events, { metrics: history, periods: state.history?.sleepPeriods ?? periods }, state);

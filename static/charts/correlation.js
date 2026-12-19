@@ -196,14 +196,12 @@ function shiftedValues(records, value) {
     [addDaysStr(day, 1), { x, causeDay: day }]));
 }
 
-// One point per morning in the range that has both the outcome and the cause.
-// The causes come from `source`, which reaches back past the range, so the
-// range's first morning still gets the day before it.
-export function nextDayPoints(source, cause, outcome, rangeStart) {
+// One point per morning on record that has both the outcome and the cause.
+export function nextDayPoints(source, cause, outcome) {
   const causes = cause.byDay(source);
   return [...outcome.byDay(source)].flatMap(([day, y]) => {
     const c = causes.get(day);
-    return c && (rangeStart == null || day >= rangeStart) ? [{ x: c.x, y, day, causeDay: c.causeDay }] : [];
+    return c ? [{ x: c.x, y, day, causeDay: c.causeDay }] : [];
   });
 }
 
@@ -222,7 +220,8 @@ function renderChoice(id, options, selected, suffix, onPick) {
   }));
 }
 
-// `source` is { metrics, periods } covering the range and the days before it.
+// `source` is { metrics, periods } covering every day on record, so the
+// scatter does not depend on the range shown.
 export function renderNextDay(source, state) {
   const pick = state.nextDay;
   const cause = NEXT_DAY_CAUSES.find((c) => c.key === pick.cause) ?? NEXT_DAY_CAUSES[0];
@@ -233,7 +232,7 @@ export function renderNextDay(source, state) {
   };
 
   const fits = new Map(NEXT_DAY_CAUSES.map((c) =>
-    [c.key, linearFit(nextDayPoints(source, c, outcome, state.rangeStart))]));
+    [c.key, linearFit(nextDayPoints(source, c, outcome))]));
   renderChoice("next-day-cause", NEXT_DAY_CAUSES, cause.key, (c) => {
     const fit = fits.get(c.key);
     return fit ? ` ${signedR(fit.r)}` : "";
@@ -241,10 +240,11 @@ export function renderNextDay(source, state) {
   renderChoice("next-day-outcome", NEXT_DAY_OUTCOMES, outcome.key, () => "",
                (key) => rerender({ outcome: key }));
 
-  const points = nextDayPoints(source, cause, outcome, state.rangeStart);
+  const points = nextDayPoints(source, cause, outcome);
   const fit = fits.get(cause.key);
   const xs = points.map((p) => p.x);
-  document.getElementById("next-day-note").textContent = fitNote(points, fit);
+  document.getElementById("next-day-note").textContent =
+    points.length === 0 ? "" : `All time · ${fitNote(points, fit)}`;
 
   makeChart("chart-next-day", state.charts, {
     type: "scatter",

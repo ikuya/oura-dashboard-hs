@@ -83,6 +83,9 @@ async function loadSyncStatus() {
 }
 
 // --- Main load ---
+// Metrics behind the Next-Day Effects scatter, fetched from the start of the data.
+const ALL_TIME_METRICS = ["activity", "readiness", "stress"];
+const ALL_TIME_START = "2020-01-01";
 async function loadData() {
   const { start, end } = state.customRange ?? { start: daysAgoStr(state.days), end: todayStr() };
   // The baselines need history before the range: the card compares the last
@@ -99,7 +102,7 @@ async function loadData() {
   setStatus("Loading...");
 
   try {
-    const [metricsRes, hrRes, sleepRes, eventsRes, vo2Res, workoutHrRes] = await Promise.all([
+    const [metricsRes, hrRes, sleepRes, eventsRes, vo2Res, workoutHrRes, ...allTimeRes] = await Promise.all([
       apiFetch(`/api/metrics?start=${historyStart}&end=${end}`),
       apiFetch(`/api/heartrate?start=${hrStart}&end=${hrEnd}`),
       apiFetch(`/api/sleep_periods?start=${historyStart}&end=${end}`),
@@ -121,6 +124,13 @@ async function loadData() {
     state.rangeEnd = end;
     state.rangeData = data;
     state.history = { metrics: metricsHistory, sleepPeriods: sleepHistory };
+    const allTimeRows = await Promise.all(allTimeRes.slice(0, ALL_TIME_METRICS.length)
+      .map(async (r) => (r.ok ? r.json() : [])));
+    const allTimePeriods = allTimeRes.at(-1)?.ok ? await allTimeRes.at(-1).json() : [];
+    state.allTime = {
+      metrics: Object.fromEntries(ALL_TIME_METRICS.map((m, i) => [m, allTimeRows[i]])),
+      sleepPeriods: allTimePeriods,
+    };
     state.sleepPeriods = sleepHistory.filter(inRange);
     state.events = events;
     state.latestVo2Max = vo2Res.ok ? (await vo2Res.json()).at(-1) ?? null : null;
