@@ -273,7 +273,7 @@ flowchart LR
 - `static/charts.js` — Chart.js 描画の入口。`renderAll` が `charts/` 配下のモジュールを呼ぶ
   - `common.js`（共通部品・色・日付ヘルパー。`makeChart` は全チャートに、狭い画面で長い折れ線の点を消す処理（マーカーだけの系列は除く）と、ツールチップ内のタップでそれを閉じるプラグイン `dismissTooltipOnTap` を被せる）、`baseline.js`（7 日移動平均・28 日ベースライン）、`cards.js`
   - `scores.js`（スコア推移と内訳ヒートマップ）、`sleep.js`、`vitals.js`、`stress.js`、`activity.js`
-  - `correlation.js` — 就床時刻×睡眠スコアの散布図、曜日平均に加え、「その日の歩数・中高強度活動・高ストレス時間・就床時刻」と「翌朝の Readiness・HRV」を突き合わせる翌日相関（`nextDayPoints`。表示期間によらず過去 1 年（365 日）で計算し、main.js の `loadLastYear` が必要なフィールドだけを 1 日 1 回取得する）
+  - `correlation.js` — 就床時刻×睡眠スコアの散布図（表示期間によらず過去 1 年）、曜日平均に加え、「その日の歩数・中高強度活動・高ストレス時間・就床時刻」と「翌朝の Readiness・HRV」を突き合わせる翌日相関（`nextDayPoints`。表示期間によらず過去 1 年（365 日）で計算し、main.js の `loadLastYear` が必要なフィールドだけを 1 日 1 回取得する）
   - `events.js` — タグ・ワークアウト・セッションの一覧と、タグ（およびワークアウト）ごとの翌朝のスコア・HRV の平均（`tagLabel` がタグコードを表示名に変換）
   - `longterm.js` — `/api/monthly` による全期間の月平均。選択期間とは無関係で、日数の少ない月は中抜きの点で描く
 - `static/i18n.js` — アドバイス関連の画面（確認ダイアログ・レポート・履歴カレンダー）の ja/en 文言と `t()`。言語はヘッダーの JA/EN ボタンで選び localStorage に保存、未選択ならブラウザの言語に従う。静的な文言は `data-i18n*` 属性で差し替え、切り替え時は `langchange` イベントでカレンダーを描き直す。選んだ言語は `POST /api/advice` の `lang` として送られ、レポート自体の言語にもなる。他の画面は英語のまま

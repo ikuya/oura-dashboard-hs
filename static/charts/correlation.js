@@ -7,8 +7,12 @@ import { WEEKDAY_ORDER, isWeekend, linearFit, weekdayAverages } from "./stats.js
 
 // --- Correlations ---
 
-// Both views follow the selected range, so 7d says little and 90d/180d is
-// where they are meant to be read. The sample counts are shown for that reason.
+// Both scatters use the past year whatever range is shown (a short range holds
+// too few nights to read a correlation from); the sample counts are shown too.
+// `loaded` is { metrics, periods } for that year, or null while it is loading,
+// which draws an empty chart.
+const NO_DAYS = { metrics: {}, periods: [] };
+
 // One point per night: when the main period started (as on the Bedtime / Wake
 // chart) against that day's sleep score. Both are dated by the morning, so a
 // Saturday point is Friday night's sleep.
@@ -54,12 +58,14 @@ const fitNote = (points, fit) => (points.length === 0 ? ""
   : fit == null ? `n=${points.length}`
   : `r = ${fit.r.toFixed(2)}, n=${points.length}`);
 
-export function renderBedtimeScore(periods, sleep, state) {
-  const points = bedtimeScorePoints(periods, sleep);
+export function renderBedtimeScore(loaded, state) {
+  const source = loaded ?? NO_DAYS;
+  const points = bedtimeScorePoints(source.periods, source.metrics.sleep ?? []);
   const fit = linearFit(points);
   const xs = points.map((p) => p.x);
 
-  document.getElementById("bedtime-score-note").textContent = fitNote(points, fit);
+  document.getElementById("bedtime-score-note").textContent = loaded == null
+    ? "Loading past-year data…" : points.length === 0 ? "" : `Past year · ${fitNote(points, fit)}`;
 
   const scatter = (label, color, pick) => ({
     type: "scatter",
@@ -219,11 +225,6 @@ function renderChoice(id, options, selected, suffix, onPick) {
     return button;
   }));
 }
-
-// `source` is { metrics, periods } covering the past year, so the scatter
-// does not depend on the range shown. It is null while that is still
-// loading, which draws an empty chart.
-const NO_DAYS = { metrics: {}, periods: [] };
 
 export function renderNextDay(loaded, state) {
   const source = loaded ?? NO_DAYS;

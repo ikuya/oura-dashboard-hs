@@ -1,8 +1,7 @@
 import { apiFetch } from "./api.js";
 import { localDateStr, todayStr, daysAgoStr, setStatus, mainPeriod, syncFreshness, formatAge,
          adviceFreshness, parseSavedAt, recordedClock } from "./helpers.js";
-import { renderAll, lastYearSource } from "./charts.js";
-import { renderNextDay } from "./charts/correlation.js";
+import { renderAll, renderLastYear } from "./charts.js";
 import { renderHypnogram, renderSleepDebt, setupSleepTarget } from "./charts/sleep.js";
 import { renderMonthly } from "./charts/longterm.js";
 import { setupWorkoutMeasures } from "./charts/workouts.js";
@@ -84,13 +83,14 @@ async function loadSyncStatus() {
 }
 
 // --- Main load ---
-// The Next-Day Effects scatter uses the past year, whatever range is shown: a
+// The Next-Day Effects and Bedtime vs Sleep Score scatters use the past year, whatever range is shown: a
 // short range holds too few days for a meaningful correlation, and the whole
 // history would mix in habits from years ago. Whole activity rows are megabytes
 // over a span like that (per-minute series), so only the fields it reads are
 // requested.
 const LAST_YEAR_DAYS = 365;
 const LAST_YEAR_FIELDS = {
+  sleep: [],
   activity: ["steps", "medium_activity_time", "high_activity_time"],
   readiness: [],
   stress: ["stress_high"],
@@ -171,7 +171,7 @@ async function loadLastYear() {
   })().catch((e) => console.error("Last-year load failed:", e))
     .finally(() => { state.lastYearLoading = null; });
   await state.lastYearLoading;
-  if (state.lastYear) renderNextDay(lastYearSource(state), state);
+  if (state.lastYear) renderLastYear(state);
 }
 
 // The whole history does not change with the range, so it is fetched once.
